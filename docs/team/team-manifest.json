@@ -40,7 +40,7 @@
     {
       "name": "moomoo-integration-engineer",
       "id": "agent_00x0i72qfw9ogytluwti",
-      "version": 1,
+      "version": 2,
       "role": "integration-engineer",
       "write_access": true,
       "owned_paths": [
@@ -57,7 +57,7 @@
     {
       "name": "moomoo-strategy-engineer",
       "id": "agent_00x0i73ftvzsw0ho8al5",
-      "version": 1,
+      "version": 2,
       "role": "strategy-engineer",
       "write_access": true,
       "owned_paths": [
@@ -71,15 +71,15 @@
     {
       "name": "moomoo-risk-reviewer",
       "id": "agent_00x0i73wh7jls7o9zahf",
-      "version": 1,
+      "version": 2,
       "role": "risk-reviewer",
       "write_access": false,
       "owned_paths": []
     },
     {
-      "name": "moomoo-coordinator",
-      "id": "agent_00x0i9xds6eps9efa448",
-      "version": 2,
+      "name": "moomoo-coordinator-v2",
+      "id": "agent_00x0okjsveku8gi31jd3",
+      "version": 1,
       "role": "coordinator",
       "write_access": true,
       "owned_paths": [
@@ -90,17 +90,17 @@
         {
           "type": "agent",
           "id": "agent_00x0i72qfw9ogytluwti",
-          "version": 1
+          "version": 2
         },
         {
           "type": "agent",
           "id": "agent_00x0i73ftvzsw0ho8al5",
-          "version": 1
+          "version": 2
         },
         {
           "type": "agent",
           "id": "agent_00x0i73wh7jls7o9zahf",
-          "version": 1
+          "version": 2
         },
         {
           "type": "self"
@@ -108,6 +108,10 @@
       ]
     }
   ],
+  "skill_usage": {
+    "scope": "qoder-ide-chat-and-planning",
+    "cloud_agents_read_project_skills": false
+  },
   "local_skills": {
     "karpathy-guidelines": {
       "path": ".qoder/skills/karpathy-guidelines/SKILL.md",
@@ -172,6 +176,7 @@
     "status": "active",
     "repository": "https://github.com/PkJoshi23/moomoo-paper-python.git",
     "trading_mode": "paper",
+    "skill_usage_scope": "qoder-ide-only",
     "environment_variables": {
       "TRADING_MODE": "paper",
       "LIVE_TRADING": "false",
