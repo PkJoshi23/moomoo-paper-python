@@ -163,6 +163,25 @@
     "order_tools_allowed": false,
     "note": "The running pilot Session predates this Vault and cannot gain it mid-run. Bind the Vault when creating any follow-up Session."
   },
+  "forward_template": {
+    "name": "moomoo-paper-trading-pilot",
+    "id": "tmpl_e955817474baed86f396a81d",
+    "environment_id": "env_00x0necyjj5z59ai2axl",
+    "space": "default personal space",
+    "model": "auto",
+    "status": "active",
+    "repository": "https://github.com/PkJoshi23/moomoo-paper-python.git",
+    "trading_mode": "paper",
+    "environment_variables": {
+      "TRADING_MODE": "paper",
+      "LIVE_TRADING": "false",
+      "PYTHONUNBUFFERED": "1"
+    },
+    "mcp_servers": [],
+    "vaults": [],
+    "order_execution_allowed": false,
+    "note": "Forward uses a separate personal-space resource directory. The managed moomoo Vault is not visible there, so this Template runs the local-fixture pilot without moomoo MCP until a Forward-accessible Vault is added."
+  },
   "pilot": {
     "name": "deterministic-paper-slice",
     "data_mode": "local-fixtures",
