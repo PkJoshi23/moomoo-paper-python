@@ -140,10 +140,28 @@
     "mcp_servers": []
   },
   "moomoo_paper_account": {
+    "account_id": "5829703",
     "account_title": "US Margin Account [Paper Trading]",
     "market_id": 100,
+    "cash": "1000000",
+    "total_assets": "1000000",
+    "positions": [],
     "verified_on": "2026-11-30",
-    "verification": "sim_trade_cash_info and sim_trade_position_list returned success"
+    "verification": "Vault-bound Cloud Session: sim_trade_account_list, sim_trade_cash_info, and sim_trade_position_list returned success"
+  },
+  "moomoo_vault": {
+    "id": "vault_00x0kwrvbzfghc53kbgm",
+    "display_name": "moomoo-mcp",
+    "mcp_server_url": "https://mcp.moomoo.com/mcp",
+    "verifier_agent_id": "agent_00x0mf56w99fkcw34z3v",
+    "verifier_session_id": "sess_00x0mfq56nh1c52l7l0k",
+    "allowed_tools": [
+      "sim_trade_account_list",
+      "sim_trade_cash_info",
+      "sim_trade_position_list"
+    ],
+    "order_tools_allowed": false,
+    "note": "The running pilot Session predates this Vault and cannot gain it mid-run. Bind the Vault when creating any follow-up Session."
   },
   "pilot": {
     "name": "deterministic-paper-slice",
