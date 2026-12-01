@@ -162,6 +162,55 @@ def test_full_book_blocks_a_new_position() -> None:
     assert verdict["rejected"][0]["reason"] == "maximum concurrent positions reached"
 
 
+def test_a_three_order_budget_cannot_turn_nine_positions_into_twelve() -> None:
+    """Each approved buy consumes capacity the next candidate is checked against."""
+    nine = [position_row(symbol=s) for s in TEN_SYMBOLS[:-1]]
+    verdict = run_gate(
+        request(
+            positions=nine,
+            quotes=[
+                entry_quote("AMD", 9e9),
+                entry_quote("PLTR", 8e9),
+                entry_quote("COIN", 7e9),
+            ],
+        )
+    )
+    assert [intent["symbol"] for intent in verdict["approved"]] == ["AMD"]
+    reasons = {row["symbol"]: row["reason"] for row in verdict["rejected"]}
+    assert reasons["PLTR"] == "maximum concurrent positions reached"
+    assert reasons["COIN"] == "maximum concurrent positions reached"
+
+
+def test_supplied_buys_share_the_same_capacity() -> None:
+    """The quote-less path counts approved buys the same way."""
+    nine = [position_row(symbol=s) for s in TEN_SYMBOLS[:-1]]
+    verdict = run_gate(
+        request(
+            positions=nine,
+            intents=[buy_row(symbol="AMD"), buy_row(symbol="PLTR"), buy_row(symbol="COIN")],
+        )
+    )
+    assert [intent["symbol"] for intent in verdict["approved"]] == ["AMD"]
+
+
+def test_a_same_run_exit_does_not_open_a_buy_slot() -> None:
+    """An exit that has not filled cannot be spent as capacity for new risk."""
+    nine = [position_row(symbol=s) for s in TEN_SYMBOLS[:-1]]
+    verdict = run_gate(
+        request(
+            positions=nine,
+            quotes=[
+                quote_row(symbol="MSFT", price=188.0),
+                entry_quote("AMD", 9e9),
+                entry_quote("PLTR", 8e9),
+            ],
+        )
+    )
+    approved = [intent["symbol"] for intent in verdict["approved"]]
+    assert approved == ["MSFT", "AMD"]
+    assert verdict["rejected"][0]["symbol"] == "PLTR"
+
+
 def test_notional_cap_is_enforced() -> None:
     verdict = run_gate(request(intents=[buy_row(symbol="AMD", limit_price=201.0)]))
     assert verdict["approved"] == []

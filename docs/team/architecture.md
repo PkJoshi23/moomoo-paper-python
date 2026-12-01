@@ -141,6 +141,10 @@ so it cannot widen a cap or revive a rejected intent.
 - The panel depends on a run that actually pasted a block. A cycle that halts before the gate
   writes nothing, so pre-market slots leave the panel on Sites Storage until the first
   regular-session run, and v19 and earlier wrote prose only. Nothing scheduled refreshes Storage.
+- Re-pricing skips the gate. `sim_trade_modify_order` is enabled on the runner and
+  `gate.py` has no modify path, so a re-priced limit is constrained by the prompt
+  rather than by code. The same applies to any order the runner touches outside
+  `verdict.approved`: the gate decides, but the MCP tool is still reachable.
 - Share-class dedupe and the `sma20` value itself are computed by the runner, not by the gate. The
   snapshot has no issuer field and the feed exposes no SMA field. Both can narrow the entry list;
   neither can breach a numeric cap.

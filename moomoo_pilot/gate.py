@@ -7,7 +7,9 @@ unattended run decides with code instead of prose.
 Exit intents are evaluated before any capacity test and never consume the
 position cap, because that cap gates new risk and must not block de-risking. A
 full book therefore still produces SELL intents, and an over-cap book cannot be
-used as a reason to skip the exit pass.
+used as a reason to skip the exit pass. Each approved BUY spends one slot of the
+cap for the rest of the batch, so the per-run order budget cannot turn nine held
+positions into twelve; an exit that has not filled does not open a slot.
 
 Entry intents are derived the same way the local engine derives them: the
 snapshot's quote rows pass through :class:`~moomoo_pilot.universe.UniverseSelectorV1`
@@ -242,6 +244,7 @@ def run_gate(request: object) -> dict[str, object]:
         candidates.append(("supplied", intent))
 
     decided: set[tuple[str, Side]] = set()
+    pending_buys = 0
     for source, intent in candidates:
         pair = (intent.symbol, intent.side)
         if pair in decided:
@@ -249,10 +252,12 @@ def run_gate(request: object) -> dict[str, object]:
                 {**_detail(source, intent), "reason": "duplicate symbol and side in this run"}
             )
             continue
-        decision = evaluate_order(intent, account, submitted, sold, budget)
+        decision = evaluate_order(intent, account, submitted, sold, budget, pending_buys)
         if decision.allowed:
             decided.add(pair)
             budget += 1
+            if intent.side is Side.BUY:
+                pending_buys += 1
             approved.append(intent.to_dict())
         else:
             rejected.append({**_detail(source, intent), "reason": decision.reason})

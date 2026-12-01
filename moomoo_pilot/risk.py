@@ -4,7 +4,9 @@ Buys and sells share the account/market/LIMIT guards. Buys add the entry-side
 limits (notional cap, asset floor, position cap, duplicate-symbol rules) and the
 same-day no-rebuy rule after an exit. Sells enforce exact position quantity and
 a limit band around the position's last price; they deliberately skip the asset
-floor and position cap because those gate new risk, not de-risking trades.
+floor and position cap because those gate new risk, not de-risking trades. The
+position cap also counts ``pending_buys``, because a batch that decides several
+intents against one snapshot cannot see the positions it just created.
 """
 
 from __future__ import annotations
@@ -64,6 +66,7 @@ def evaluate_order(
     submitted_symbols: tuple[str, ...] = (),
     sold_today: tuple[str, ...] = (),
     orders_this_run: int = 0,
+    pending_buys: int = 0,
 ) -> RiskDecision:
     if intent.paper_only is not True:
         return RiskDecision(False, "paper_only must be True")
@@ -85,7 +88,7 @@ def evaluate_order(
         return RiskDecision(False, "order notional exceeds 1000 USD")
     if account.total_assets < config.MIN_TOTAL_ASSETS_USD:
         return RiskDecision(False, "total assets below 999500 USD")
-    if len(account.positions) >= config.MAX_CONCURRENT_POSITIONS:
+    if len(account.positions) + pending_buys >= config.MAX_CONCURRENT_POSITIONS:
         return RiskDecision(False, "maximum concurrent positions reached")
     if intent.symbol in account.position_symbols:
         return RiskDecision(False, "symbol already held")
