@@ -203,6 +203,24 @@ function assembleCloud(runs) {
   return { snapshot, journal };
 }
 
+/**
+ * The paper account keeps closed symbols as quantity-0 rows and the gate drops them
+ * before it counts the book, so the panel must not display them either. Applied to
+ * whichever feed wins so both are held to the same rule.
+ */
+function openPositions(snapshot) {
+  const rows = asArray(snapshot.positions).filter((row) => {
+    const qty = Number(asObject(row)?.quantity);
+    return Number.isFinite(qty) && qty > 0;
+  });
+  const performance = asObject(snapshot.performance);
+  return {
+    ...snapshot,
+    positions: rows,
+    performance: performance ? { ...performance, open_positions: rows.length } : snapshot.performance,
+  };
+}
+
 /** Newest payload wins the account view; a missing or unparsable as_of ranks last. */
 function rankAsOf(value) {
   const parsed = Date.parse(asString(asObject(value)?.as_of));
@@ -215,12 +233,12 @@ export async function loadLiveData() {
   const fetched_at = new Date().toISOString();
   if (!runs.length) {
     if (!base) throw new Error('live_data_unavailable');
-    return { fetched_at, source: 'storage', cloud: stats, ...base };
+    return { fetched_at, source: 'storage', cloud: { ...stats, snapshot_from: 'storage' }, ...base, snapshot: openPositions(base.snapshot) };
   }
   const cloud = assembleCloud(runs);
   const storageWins = Boolean(base) && rankAsOf(base.snapshot) > rankAsOf(cloud.snapshot);
   const snapshot = {
-    ...(storageWins ? base.snapshot : cloud.snapshot),
+    ...openPositions(storageWins ? base.snapshot : cloud.snapshot),
     latest_run: cloud.snapshot.latest_run,
   };
   const journal = base
