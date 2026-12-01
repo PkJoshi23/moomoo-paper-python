@@ -7,6 +7,7 @@
     "branch": "main",
     "mount_path": "/workspace"
   },
+  "topology_diagram": "docs/team/architecture.md holds the maintained Mermaid source (added 2026-12-01 in commit e8506d2). The external gitdiagram render of this repo is generated and predates schema 2: it draws the event runtime as a live execution path, has no node for the cloud runner, and duplicates the dashboard actor. The new diagram adds the runner's clone-plus-subprocess edge into gate.py, marks the daemon block offline/audit-only, and draws the dashboard's two data paths, including that no scheduled job refreshes Sites Storage.",
   "environment": {
     "id": "env_00x0i3i9iwpohls4xrqt",
     "name": "moomoo-paper-python",
