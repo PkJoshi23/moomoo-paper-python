@@ -415,7 +415,7 @@ def test_the_gate_reuses_the_answer_until_the_window_expires() -> None:
 
 
 def test_the_gate_opens_on_its_own_once_the_session_starts() -> None:
-    """A daemon started pre-market must begin working without a restart."""
+    """An engine started pre-market must begin working without a restart."""
     clock = ReplayClock()
     reported = {"state": "PRE_MARKET_BEGIN"}
     sink = RecordingSink()

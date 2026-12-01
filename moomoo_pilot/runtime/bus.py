@@ -3,8 +3,8 @@
 Subscribers receive per-topic :class:`asyncio.Queue` handles with FIFO order.
 Queues are bounded: a slow subscriber drops its oldest event rather than
 blocking the publisher, so a stalled consumer can never add latency to the
-trading path. The same bus and event types are used live and in replay; only
-the publisher differs (gateway vs replay driver).
+trading path. The same bus and event types are used by every driver; only the
+publisher differs, and today the only one in this tree is the replay driver.
 """
 
 from __future__ import annotations

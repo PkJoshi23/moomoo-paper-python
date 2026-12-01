@@ -7,7 +7,7 @@
     "branch": "main",
     "mount_path": "/workspace"
   },
-  "topology_diagram": "docs/team/architecture.md holds the maintained Mermaid source (added 2026-12-01 in commit e8506d2). The external gitdiagram render of this repo is generated and predates schema 2: it draws the event runtime as a live execution path, has no node for the cloud runner, and duplicates the dashboard actor. The new diagram adds the runner's clone-plus-subprocess edge into gate.py, marks the daemon block offline/audit-only, and draws the dashboard's live path: live_emit projects each run's two gate files into one block that the runner pastes into its final message, which live.mjs then reads back through the read-only Cloud Agents client, leaving Sites Storage as the fallback a manual collect_live.py run refreshes.",
+  "topology_diagram": "docs/team/architecture.md holds the maintained Mermaid source (added 2026-12-01 in commit e8506d2). The external gitdiagram render of this repo is generated and predates schema 2: it draws the event runtime as a live execution path, has no node for the cloud runner, and duplicates the dashboard actor. The new diagram adds the runner's clone-plus-subprocess edge into gate.py, marks the runtime block offline/audit-only (a later commit the same day removed the OpenD adapter entirely, so that block now has no broker edge at all), and draws the dashboard's live path: live_emit projects each run's two gate files into one block that the runner pastes into its final message, which live.mjs then reads back through the read-only Cloud Agents client, leaving Sites Storage as the fallback a manual collect_live.py run refreshes.",
   "environment": {
     "id": "env_00x0i3i9iwpohls4xrqt",
     "name": "moomoo-paper-python",
@@ -56,7 +56,6 @@
         "moomoo_pilot/fixtures.py",
         "moomoo_pilot/cli.py",
         "moomoo_pilot/runtime/",
-        "moomoo_pilot/daemon.py",
         "tests/test_config.py",
         "tests/test_models.py",
         "tests/test_broker.py",
@@ -185,10 +184,10 @@
     "strategy": "moomoo_pilot/strategy.py",
     "selector_tests": "tests/test_universe.py",
     "verified": {
-      "tests_passed": 170,
+      "tests_passed": 237,
       "ruff": "pass",
       "mypy": "pass",
-      "runtime": "moomoo_pilot/runtime + moomoo_pilot/daemon.py; replay fixture tests/replays/stop_session.jsonl",
+      "runtime": "moomoo_pilot/runtime (bus, clock, events, engine, recorder, replay, latency), driven from tests only. The OpenD adapter was removed on 2026-12-01, so nothing in this package can reach a broker; commit 7c3cb91 holds the last version of daemon.py, runtime/gateway.py and runtime/normalize.py. Replay fixture tests/replays/stop_session.jsonl still emits AAPL SELL 94.98, MSFT SELL 109.98, NVDA BUY 120.0 x8.",
       "main_universe": [
         "NVDA",
         "AAPL",
@@ -307,7 +306,7 @@
     ],
     "grants_tool_permissions": false,
     "credential_only": true,
-    "note": "A Qoder vault is a credential container, not a permission boundary: it stores an mcp_oauth credential for https://mcp.moomoo.com/mcp and exposes no per-tool list, so the vault UI has no tool names to edit. Per-tool enforcement lives in each Agent's mcp_toolset configs (see tool_policy.per_tool_enforcement). Bind this vault when creating each managed Session or Deployment; the local runtime daemon authenticates through OpenD instead and never reads this vault."
+    "note": "A Qoder vault is a credential container, not a permission boundary: it stores an mcp_oauth credential for https://mcp.moomoo.com/mcp and exposes no per-tool list, so the vault UI has no tool names to edit. Per-tool enforcement lives in each Agent's mcp_toolset configs (see tool_policy.per_tool_enforcement). Bind this vault when creating each managed Session or Deployment; nothing else in this repo authenticates to Moomoo now that the OpenD adapter is gone."
   },
   "forward_template": {
     "name": "moomoo-paper-trading-pilot",
@@ -357,8 +356,8 @@
     "network_calls_allowed": true,
     "network_owner": "moomoo-coordinator-v4",
     "live_trading_allowed": false,
-    "order_execution": "managed Cloud Agent team on the 10-minute deployment schedule (runner v18, coordinator v4) submits simulated LIMIT orders through the Moomoo MCP without per-trade approval, and only after the deterministic gate approves them. The local in-process runtime (moomoo_pilot.daemon run) is the alternative executor against a local OpenD gateway, with an inline synchronous risk gate before every order.",
-    "single_executor_rule": "Only one executor should run against account 5829703 at a time. The 3-order-per-run budget, no-same-day-rebuy, and position-cap checks are counted per process, so a cloud cycle and a local daemon running together can roughly double the intended activity.",
+    "order_execution": "managed Cloud Agent team on the 10-minute deployment schedule (runner v20, coordinator v4) submits simulated LIMIT orders through the Moomoo MCP without per-trade approval, and only after the deterministic gate approves them. It is the only path that can submit: the local runtime carries no broker adapter, so there is no second executor with an inline risk gate.",
+    "single_executor_rule": "One executor exists against account 5829703 by construction rather than by convention. The local OpenD daemon was removed on 2026-12-01, with 7c3cb91 the last commit carrying it, so the 3-order-per-run budget, no-same-day-rebuy, and position-cap checks are counted in exactly one process and a cloud cycle can no longer be doubled by a concurrent local run. Restoring the adapter would make the old one-at-a-time rule live again.",
     "cloud_agent_role": "autonomous executor: reconciles the paper account, applies the entry/exit strategy, and submits or re-prices simulated orders through the Moomoo MCP without asking for approval. Live, live-account, and crypto tools are disabled per tool, so the only reachable order path is simulated.",
     "session_id": "sess_00x17feyp9qm90v1bv9m",
     "deployment_id": "dep_00x187lrtpblsx9uhq0o",

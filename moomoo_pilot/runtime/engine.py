@@ -9,14 +9,13 @@ configuration can skip the check.
 Determinism contract: given the same event stream, initial state, and clock
 sequence, the engine emits the identical intent stream. It reads time only
 through the injected :class:`Clock`, never touches randomness, and sends orders
-through an :class:`OrderSink`. The live gateway and the offline
-:class:`RecordingSink` both implement that protocol, so replay exercises the
-exact code live trading runs.
+through an :class:`OrderSink`. :class:`RecordingSink` implements that protocol
+without a broker, so replay exercises the exact code a broker adapter would drive.
 
 The session is the one input that cannot come from the event stream, because no
 OpenD push carries a market state. :class:`SessionGate` pulls it from the broker
 and fails closed, which keeps the contract intact: replay injects a fixed gate,
-live injects the pull, and the engine code is identical either way.
+a live adapter injects the pull, and the engine code is identical either way.
 """
 
 from __future__ import annotations
@@ -39,9 +38,10 @@ from moomoo_pilot.runtime.events import (
     OrderBookSnap,
     OrderUpdate,
     Tick,
+    is_stale,
+    spread_bps,
 )
 from moomoo_pilot.runtime.latency import LatencySnapshot, LatencyTracker
-from moomoo_pilot.runtime.normalize import is_stale, spread_bps
 from moomoo_pilot.strategy import evaluate as evaluate_entries
 from moomoo_pilot.types import Position, Quote
 from moomoo_pilot.universe import UniverseSelectorV1
@@ -55,8 +55,8 @@ _INPUT_TOPICS = (Topic.TICK, Topic.ORDER_BOOK, Topic.ORDER_UPDATE, Topic.FILL)
 class OrderSink(Protocol):
     """Destination for risk-approved intents.
 
-    The live OpenD gateway implements this; replay and tests use
-    :class:`RecordingSink`. ``place`` must return a broker order id.
+    :class:`RecordingSink` is the implementation in this tree; a broker adapter
+    would supply the other. ``place`` must return a broker order id.
     """
 
     async def place(self, intent: OrderIntent) -> str: ...
@@ -86,10 +86,10 @@ class RecordingSink:
 class EventPump:
     """Drains bus topics into the engine; records everything it sees.
 
-    The same pump runs live (as a background task fed by the gateway) and in
-    replay (a single drain after the log is injected), which is what makes the
-    two paths identical: events reach the engine through the same queues in
-    the same order either way.
+    Replay uses a single drain after the log is injected, and an adapter-driven
+    session would run it as a background task fed by pushes. Either way events
+    reach the engine through the same queues in the same order, which is what
+    makes a recorded session and a pushed one comparable.
     """
 
     def __init__(

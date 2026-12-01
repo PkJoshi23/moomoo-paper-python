@@ -1,16 +1,21 @@
 # Phase 1 Spec: Local Event-Driven Paper Runtime (OpenD + Replay Harness)
 
-Status: bus, guards, replay harness, latency recorder, and the live OpenD push
-adapter are implemented and covered by a fake-SDK suite. What still requires a
-running OpenD is slice 1d: record a real session, replay it, and diff intents.
+Status: bus, guards, replay harness, and the latency recorder are implemented
+and covered by the suite. The live OpenD push adapter was built and tested
+against a fake SDK, then removed on 2026-12-01; commit `7c3cb91` holds the last
+version of `daemon.py`, `runtime/gateway.py`, and `runtime/normalize.py` along
+with their 52 tests. Slice 1d (record a real session, replay it, diff intents)
+is therefore not scheduled, and the feed-silence watchdog that only mattered for
+a long-running adapter was dropped with it.
 Scope: add a local asyncio daemon against the Moomoo OpenD gateway (simulated
 account), with a deterministic replay harness and tick-to-trade latency
 instrumentation.
-The Cloud Agent team keeps its 10-minute schedule and stays the autonomous
-executor, submitting simulated orders without per-trade approval. This daemon is an
-alternative lower-latency path rather than a replacement. Run only one executor
-against account 5829703 at a time, since the per-run order budget is counted per
-process.
+The Cloud Agent team keeps its 10-minute schedule and is the only executor,
+submitting simulated orders without per-trade approval. The runtime below that
+spec remains as a second implementation of the decision core, which is what
+makes a replayed session diffable against the gate. Nothing in the current tree
+can place an order, so the per-process budget no longer needs a "one executor at
+a time" rule.
 
 ## 1. Latency budget (honest)
 
@@ -225,7 +230,7 @@ longer need a live run:
    backfilled prints (`push_data_type` BYDISCONN/CACHE) are dropped so a
    reconnect cannot trigger on pre-gap prices.
 
-Still needs OpenD running (slice 1d):
+Unanswered, and moot with the adapter removed (slice 1d):
 
 1. Which `MarketState` strings this SDK returns for a US stock in and out of the
    regular session. `MarketState` has no `NORMAL` member, so the engine still

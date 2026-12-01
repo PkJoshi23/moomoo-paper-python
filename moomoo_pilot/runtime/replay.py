@@ -7,7 +7,7 @@ file order. This module is the single source of truth for both serialization
 used by the replay driver), so recorded and replayed bytes always agree.
 
 Replay replaces only the publisher: recorded events are injected through the
-same bus the live gateway publishes to, and arrival timestamps are re-stamped
+same bus a push adapter would publish to, and arrival timestamps are re-stamped
 onto the replay clock so engine code cannot tell the difference. Unknown event
 types from newer log versions are skipped with a warning; malformed required
 fields fail closed with ValueError.
@@ -340,9 +340,9 @@ def run_replay(path: Path, bus: Bus, clock: ReplayClock) -> int:
 async def replay_log(path: Path, bus: Bus, clock: ReplayClock, engine: Engine) -> int:
     """Replay a log through the bus and drain it into ``engine``.
 
-    Uses the same :class:`~moomoo_pilot.runtime.engine.EventPump` drain path
-    the live daemon runs, so a replayed session exercises identical code to a
-    live one. Returns the number of input events published.
+    Uses the same :class:`~moomoo_pilot.runtime.engine.EventPump` drain path an
+    adapter-driven session runs, so a replayed session exercises identical code
+    to a pushed one. Returns the number of input events published.
     """
     from moomoo_pilot.runtime.engine import EventPump
 

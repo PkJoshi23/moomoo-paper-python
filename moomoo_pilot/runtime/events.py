@@ -1,7 +1,10 @@
 """In-memory event types for the event-driven runtime.
 
 Every event is an immutable ``__slots__`` dataclass: pure data with validated
-construction and no I/O. These are the only shapes that flow over the bus.
+construction and no I/O. These are the only shapes that flow over the bus. The
+two tick-usability predicates live here for the same reason: each is a pure
+function of event data, so neither can diverge between a recorded and a replayed
+session.
 """
 
 from __future__ import annotations
@@ -147,3 +150,17 @@ class IntentEvent:
             raise ValueError("intent must be an OrderIntent")
         _require_arrive_ns(self.tick_arrive_ns)
         _require_arrive_ns(self.decided_ns)
+
+
+def spread_bps(bid: float, ask: float) -> float:
+    """Return the bid/ask spread in basis points; raises on a crossed book."""
+    if bid <= 0 or ask < bid:
+        raise ValueError("book is crossed or empty")
+    return (ask - bid) / bid * 10_000.0
+
+
+def is_stale(arrive_ns: int, now_ns: int, max_age_ms: float) -> bool:
+    """Return True when a tick sat longer than ``max_age_ms`` before processing."""
+    if arrive_ns < 0 or now_ns < 0:
+        raise ValueError("timestamps must be non-negative")
+    return (now_ns - arrive_ns) > int(max_age_ms * 1_000_000)

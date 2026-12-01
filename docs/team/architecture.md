@@ -22,13 +22,10 @@ flowchart TB
     FIX["fixtures.py"]
   end
 
-  subgraph OFFLINE["Event runtime — OFFLINE / AUDIT ONLY. Not an executor. Needs a local OpenD session, which the production laptop does not run."]
-    DAEMON["daemon.py"]
+  subgraph OFFLINE["Reference runtime — OFFLINE / AUDIT ONLY. Not an executor, and no broker connection exists in the tree."]
     ENG["engine.py"]
-    GW["gateway.py"]
     BUS["bus.py"]
     CLK["clock.py"]
-    NORM["normalize.py"]
     EVT["events.py"]
     REC["recorder.py"]
     REP["replay.py"]
@@ -37,7 +34,6 @@ flowchart TB
 
   CLI["cli.py<br/>inspect-only fixture run"]
   EMIT["live_emit.py<br/>projects the run's two files<br/>into one JSON block, decides nothing"]
-  OPEND[("Local OpenD gateway")]
   MCP(["Moomoo MCP"])
   PAPER[("Paper account 5829703 / market 100")]
 
@@ -72,19 +68,13 @@ flowchart TB
   ENG --> EXIT
   ENG --> UNI
   ENG --> STRAT
-  DAEMON --> ENG
-  DAEMON --> GW
-  DAEMON --> BUS
-  DAEMON --> CLK
-  DAEMON --> REC
-  DAEMON --> REP
-  GW --> NORM
-  GW --> OPEND
-  NORM --> EVT
+  ENG --> CLK
+  ENG --> LAT
+  BUS -->|"EventPump drains ticks, books, updates, fills"| ENG
+  ENG -->|"INTENT, so a session can be recorded"| BUS
   EVT --> BUS
-  REP -->|"drives the same engine on recorded events"| ENG
+  REP -->|"drives the same engine through the same bus"| ENG
   REC -->|"writes gzip JSONL sessions"| REP
-  OPEND --> PAPER
 
   OPERATOR -->|"views monitoring"| APP
   OPERATOR -->|"runs fixtures"| CLI
@@ -104,22 +94,24 @@ flowchart TB
 
 ## Reading the graph
 
-Two paths reach the paper account, and only one is live in production. The cloud runner is the
-executor every 10 weekday minutes. The `Event runtime` block is offline tooling: it decides the
-same way, through the same modules, but it needs a local OpenD session and a machine that stays
-on. It is kept for three reasons that the cloud path cannot serve:
+One path reaches the paper account: the cloud runner, on a 10-minute weekday cadence. The
+`Reference runtime` block decides the same way, through the same modules, but it holds no broker
+connection, so it cannot place an order even by accident. It is kept for two reasons the cloud path
+cannot serve:
 
 - `engine.py` is the second, independent implementation of the decision core. Schema 2 moved the
   identical `UniverseSelectorV1` plus `strategy.evaluate` call into `run_gate`, so the two paths
   can be diffed against each other rather than one path being the only definition of correct.
 - `recorder.py` and `replay.py` reproduce a session byte-for-byte from a gzip JSONL log. The cloud
   runner has no equivalent audit artifact.
-- The live path is the only sub-minute reaction option. The cloud cadence is a schedule, not a
-  subscription.
 
-Never run both executors at the same time. The 3-order-per-run budget, the no-same-day-rebuy rule
-and the position cap are counted per process, so two concurrent executors roughly double the
-intended daily activity.
+The OpenD adapter that fed that block was removed on 2026-12-01, with `7c3cb91` the last commit
+that carries it. That is what eliminated the dual-executor hazard instead of a rule about it: the
+3-order-per-run budget, the no-same-day-rebuy check and the position cap are counted by exactly one
+process now, so two concurrent executors doubling the intended daily activity is no longer
+reachable. The tradeoff is that no sub-minute reaction path exists; the cloud cadence is a
+schedule, not a subscription, and restoring that option means restoring the adapter and running a
+machine that stays on.
 
 The dashboard has one live path and one fallback. `live.mjs` asks Cloud Agents for the deployment's
 recent sessions and reads the block each run published about itself, which is why no laptop has to

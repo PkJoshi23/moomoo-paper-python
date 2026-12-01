@@ -2,7 +2,7 @@
 
 Paper-only US stock trading pilot, event-driven runtime, and monitoring dashboard. Everything runs against Moomoo paper account `5829703` (market `100`). Live trading is prohibited.
 
-The team trades on its own. A managed Cloud Agent running every 10 weekday minutes reconciles the paper account, applies the entry/exit rules below, and submits simulated LIMIT orders through the Moomoo MCP without stopping for approval. The local event-driven runtime (`moomoo_pilot.daemon`) is offline and audit tooling: it needs a local Moomoo OpenD gateway and a machine that stays on, so today it is the record/replay audit path and the second implementation of the same decision core rather than a running executor. Run one path at a time: the 3-order-per-run budget and the no-same-day-rebuy rule are counted per process, so two concurrent executors can double the intended daily activity.
+The team trades on its own. A managed Cloud Agent running every 10 weekday minutes reconciles the paper account, applies the entry/exit rules below, and submits simulated LIMIT orders through the Moomoo MCP without stopping for approval. That agent is the only executor. The `moomoo_pilot/runtime` package is a second, independent implementation of the same decision core with no broker connection at all, kept so a recorded tick session can be replayed and diffed against what the gate decided. With no second executor there is nothing to coordinate: the 3-order-per-run budget and the no-same-day-rebuy rule are counted in exactly one process, so the old warning about two concurrent executors doubling daily activity no longer applies.
 
 Live dashboard: https://moomoo-pilot-desk-5blzixdtstz.qoder.website
 
@@ -14,7 +14,6 @@ Requires Python 3.12+.
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e .
-pip install moomoo-api           # only needed for live runtime runs
 ```
 
 Run the deterministic fixture pipeline (inspect-only; reads local fixtures and writes JSON intents, never touches a broker):
@@ -24,29 +23,26 @@ python -m moomoo_pilot.cli --fixture main --output out.json
 python -m moomoo_pilot.cli --fixture empty
 ```
 
-## Event-driven runtime
+## Reference runtime
 
-Phase 1 spec: `docs/team/low-latency-phase1.md`. The runtime replaces batch CLI polling with persistent OpenD push subscriptions over a bounded in-process asyncio bus. Honest latency budget: Moomoo's retail feed sets a ~100 ms–1 s floor end-to-end; the win is event-driven reactivity, not milliseconds.
+Phase 1 spec: `docs/team/low-latency-phase1.md`. The runtime drives the same deterministic core the gate uses, but from an asyncio bus and a virtual clock rather than a snapshot file, which is what lets a recorded session be replayed and diffed against what the gate decided. Honest latency budget for any future adapter: Moomoo's retail feed sets a ~100 ms–1 s floor end-to-end, so the win is event-driven reactivity, not milliseconds.
 
-Replay a recorded session offline (no broker, no network):
+No broker adapter ships in this tree. The OpenD daemon (`moomoo_pilot.daemon`, `moomoo_pilot/runtime/gateway.py`, `moomoo_pilot/runtime/normalize.py`, plus `moomoo-api`) was removed once the cloud runner became the only executor; commit `7c3cb91` is the last version that has it.
 
-```bash
-python -m moomoo_pilot.daemon replay tests/replays/stop_session.jsonl
-```
-
-Run live against a local OpenD gateway (paper account only, fail-closed):
+Replay the golden session offline (no broker, no network):
 
 ```bash
-python -m moomoo_pilot.daemon run --universe AAPL,MSFT --minutes 60
+python -m pytest tests/test_runtime_replay.py
 ```
 
-Guardrails that hold in both modes:
+Guardrails that hold in the engine:
 
-- Risk checks run inline and synchronously between the decision and the order; there is no queue hop and no configuration can skip them.
+- Risk checks run inline and synchronously between the decision and the sink; there is no queue hop and no configuration can skip them.
 - The engine is pinned to the configured paper account and market and refuses anything else.
-- Ticks older than 50 ms (silent stream stall), crossed books, and spreads above the gate are ignored.
+- Ticks older than 50 ms, crossed books, and spreads above the gate are ignored.
 - Duplicate pushes cannot refire an order; delayed out-of-order fills cannot resurrect a closed position or double-count a buy.
-- Every session can be recorded to a gzip JSONL log and replayed byte-for-byte deterministically for audit.
+- Nothing trades on an unconfirmed session: `SessionGate` pulls the market state and fails closed, so a probe that raises or returns a non-regular state blocks exits and entries alike.
+- A recorded session replays byte-for-byte: `tests/replays/stop_session.jsonl` must keep emitting AAPL SELL 94.98, MSFT SELL 109.98, NVDA BUY 120.0 x8.
 - Nothing stops on a confirmation prompt: `sim_trade_input_order`, `sim_trade_modify_order`, `sim_trade_cancel_order`, and `sim_trade_max_buy_sell` are enabled with `always_allow` on both Moomoo-connected agents, so a scheduled cycle acts and reports instead of asking. What is blocked is the live path, and it is blocked by configuration rather than trust. Every `trading_order_*`, `account_*`, and `crypto_account_*` tool is disabled per tool on both agents, which removes it from model discovery and denies the call. A vault holds only the MCP credential and grants no tool permissions; enforcement lives in each Agent's `mcp_toolset` configs.
 
 ## Trading rules
