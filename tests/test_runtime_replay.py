@@ -9,7 +9,7 @@ import pytest
 
 from moomoo_pilot.runtime.bus import Bus
 from moomoo_pilot.runtime.clock import ReplayClock
-from moomoo_pilot.runtime.engine import Engine, RecordingSink, SymbolMeta
+from moomoo_pilot.runtime.engine import Engine, RecordingSink, SessionGate, SymbolMeta
 from moomoo_pilot.runtime.events import OrderUpdate, Tick
 from moomoo_pilot.runtime.recorder import Recorder
 from moomoo_pilot.runtime.replay import ReplayHeader, load_log, replay_log
@@ -114,6 +114,7 @@ def _build_replay_engine() -> tuple[Bus, ReplayClock, RecordingSink, Engine]:
         bus=bus,
         clock=clock,
         sink=sink,
+        session=SessionGate(lambda: "AFTERNOON", clock, max_age_ns=0),
         total_assets=1_000_000.0,
         positions={
             "AAPL": Position(symbol="AAPL", quantity=7, average_cost=100.0, last_price=100.0),

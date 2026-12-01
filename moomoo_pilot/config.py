@@ -27,6 +27,11 @@ EXIT_MAX_SPREAD_BPS = 50.0
 EXIT_MAX_QUOTE_AGE_SECONDS = 30.0
 NO_REBUY_AFTER_SELL_SAME_DAY = True
 
+# How long a pulled market state may be reused before the engine asks again.
+# Ticks arrive far faster than this, so one pull covers many decisions; a shorter
+# window would flood the OpenD thread bridge on a busy universe.
+MAX_SESSION_STATE_AGE_SECONDS = 5.0
+
 # Observed 2026-11-30 from the live feed: US regular trading hours report
 # AFTERNOON (14:47Z and 20:50Z), pre-market reports PRE_MARKET_BEGIN, and the
 # period after the close reports AFTER_HOURS_END. The literal string TRADING is

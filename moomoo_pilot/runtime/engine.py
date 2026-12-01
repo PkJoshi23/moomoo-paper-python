@@ -12,13 +12,18 @@ through the injected :class:`Clock`, never touches randomness, and sends orders
 through an :class:`OrderSink`. The live gateway and the offline
 :class:`RecordingSink` both implement that protocol, so replay exercises the
 exact code live trading runs.
+
+The session is the one input that cannot come from the event stream, because no
+OpenD push carries a market state. :class:`SessionGate` pulls it from the broker
+and fails closed, which keeps the contract intact: replay injects a fixed gate,
+live injects the pull, and the engine code is identical either way.
 """
 
 from __future__ import annotations
 
 import asyncio
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
@@ -153,6 +158,68 @@ class SymbolMeta:
             raise ValueError("sma20 must be a finite number > 0")
 
 
+class SessionGate:
+    """US regular-session check backed by a pull, because pushes carry no state.
+
+    OpenD's QUOTE, TICKER and ORDER_BOOK rows have no market-state field, and the
+    injected :class:`Clock` is monotonic, so neither the event stream nor the
+    clock can say whether the regular session is open. This gate asks the broker
+    and reuses the answer until it goes stale.
+
+    It fails closed. A probe that raises, returns a value outside
+    :data:`moomoo_pilot.config.US_REGULAR_SESSION_STATES`, or has not run yet all
+    count as closed, so an unconfirmed session can never place an order. A
+    failure is cached for the same window as a success, which keeps a broken
+    bridge from being re-queried once per tick. ``max_age_ns=0`` disables the
+    cache and asks on every call.
+
+    ``blocked`` counts probes that refused, so a run that traded zero orders
+    because the market was shut is distinguishable from one that simply found no
+    trigger. Silently doing nothing is the failure mode this whole guard exists
+    to remove.
+    """
+
+    def __init__(
+        self,
+        probe: Callable[[], object],
+        clock: Clock,
+        *,
+        max_age_ns: int = int(config.MAX_SESSION_STATE_AGE_SECONDS * 1_000_000_000),
+    ) -> None:
+        if isinstance(max_age_ns, bool) or max_age_ns < 0:
+            raise ValueError("max_age_ns must be an int >= 0")
+        self._probe = probe
+        self._clock = clock
+        self._max_age_ns = max_age_ns
+        self._open = False
+        self._state = "UNPROBED"
+        self._checked_ns: int | None = None
+        self.blocked = 0
+
+    @property
+    def state(self) -> str:
+        """Last state the gate observed, as reported by the probe."""
+        return self._state
+
+    def is_open(self) -> bool:
+        now = self._clock.now_ns()
+        if self._checked_ns is not None and now - self._checked_ns < self._max_age_ns:
+            return self._open
+        self._checked_ns = now
+        try:
+            raw = self._probe()
+        except Exception:
+            self._open = False
+            self._state = "PROBE_FAILED"
+            self.blocked += 1
+            return False
+        self._state = str(raw)
+        self._open = self._state in config.US_REGULAR_SESSION_STATES
+        if not self._open:
+            self.blocked += 1
+        return self._open
+
+
 class Engine:
     """Deterministic event-driven paper-trading engine."""
 
@@ -162,6 +229,7 @@ class Engine:
         bus: Bus,
         clock: Clock,
         sink: OrderSink,
+        session: SessionGate,
         total_assets: float,
         account_id: str = config.PAPER_ACCOUNT_ID,
         market_id: int = config.PAPER_MARKET_ID,
@@ -173,6 +241,8 @@ class Engine:
         max_spread_bps: float = config.UNIVERSE_MAX_SPREAD_BPS,
     ) -> None:
         config.assert_paper_only()
+        if not isinstance(session, SessionGate):
+            raise ValueError("session must be a SessionGate, so the guard cannot be omitted")
         if account_id != config.PAPER_ACCOUNT_ID:
             raise ValueError("engine is pinned to the configured paper account")
         if market_id != config.PAPER_MARKET_ID:
@@ -195,6 +265,7 @@ class Engine:
         self._bus = bus
         self._clock = clock
         self._sink = sink
+        self._session = session
         self._account_id = account_id
         self._market_id = market_id
         self._total_assets = float(total_assets)
@@ -258,6 +329,8 @@ class Engine:
             self._books[snap.symbol] = snap
 
     def _usable(self, tick: Tick) -> bool:
+        if not self._session.is_open():
+            return False
         if is_stale(tick.arrive_ns, self._clock.now_ns(), self._max_tick_age_ms):
             return False
         if tick.bid <= 0 or tick.ask < tick.bid:
@@ -294,7 +367,7 @@ class Engine:
         return Quote(
             symbol=tick.symbol,
             security_type="STOCK",
-            is_us_regular_session=True,
+            is_us_regular_session=self._session.is_open(),
             suspended=False,
             price=tick.last,
             one_day_dollar_turnover=0.0,
@@ -307,7 +380,7 @@ class Engine:
         return Quote(
             symbol=tick.symbol,
             security_type=meta.security_type,
-            is_us_regular_session=True,
+            is_us_regular_session=self._session.is_open(),
             suspended=False,
             price=tick.last,
             one_day_dollar_turnover=meta.one_day_dollar_turnover,

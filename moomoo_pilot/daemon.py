@@ -6,10 +6,22 @@ Usage::
     python -m moomoo_pilot.daemon replay session.jsonl.gz --state state.json
 
 ``run`` requires a local Moomoo OpenD gateway (default 127.0.0.1:11111) with
-the SIMULATE account available; it records the session to ``replays/`` for
-later offline replay. ``replay`` runs entirely offline through the same bus
-and engine. ``--entries`` runs one universe-refresh pass at the end of the
-session. The meta file maps symbols to entry fundamentals::
+the SIMULATE account available; it seeds the engine from the account itself
+(positions, symbols already sold today, total assets unless ``--total-assets``
+overrides them) and records the session to ``replays/`` for later offline
+replay. ``replay`` runs entirely offline through the same bus and engine, with
+initial state from ``--state``. ``--entries`` runs one universe-refresh pass at
+the end of the session.
+
+Neither mode trades on an unconfirmed session. No OpenD push carries a market
+state, so ``run`` pulls one with ``get_market_state`` and reuses it for
+``config.MAX_SESSION_STATE_AGE_SECONDS``; anything other than a value in
+``config.US_REGULAR_SESSION_STATES`` (this feed reports the US regular session as
+``AFTERNOON``) blocks both exits and entries, and the closing line prints how
+many probes refused. Starting before the open is therefore safe: the daemon sits
+idle and begins working when the pull flips.
+
+The meta file maps symbols to entry fundamentals::
 
     {"NVDA": {"security_type": "STOCK", "one_day_dollar_turnover": 9e9, "sma20": 100.0}}
 
@@ -31,7 +43,13 @@ from pathlib import Path
 from moomoo_pilot import config
 from moomoo_pilot.runtime.bus import Bus
 from moomoo_pilot.runtime.clock import LiveClock, ReplayClock
-from moomoo_pilot.runtime.engine import Engine, EventPump, RecordingSink, SymbolMeta
+from moomoo_pilot.runtime.engine import (
+    Engine,
+    EventPump,
+    RecordingSink,
+    SessionGate,
+    SymbolMeta,
+)
 from moomoo_pilot.runtime.gateway import Gateway, GatewayError
 from moomoo_pilot.runtime.recorder import Recorder, live_header
 from moomoo_pilot.runtime.replay import replay_log
@@ -100,10 +118,16 @@ async def _run_live(args: argparse.Namespace) -> int:
     config.assert_paper_only()
     universe = _parse_universe(args.universe)
     meta = _load_meta(args.meta)
-    gateway = Gateway(host=args.host, port=args.port)
     try:
+        gateway = Gateway(host=args.host, port=args.port)
         gateway.confirm_simulate_account(config.PAPER_ACCOUNT_ID)
         positions = gateway.load_positions(config.PAPER_ACCOUNT_ID)
+        sold_today = gateway.load_sold_today()
+        total_assets = (
+            args.total_assets
+            if args.total_assets is not None
+            else gateway.load_total_assets()
+        )
     except GatewayError as exc:
         print(f"gateway check failed: {exc}", file=sys.stderr)
         return 2
@@ -115,19 +139,36 @@ async def _run_live(args: argparse.Namespace) -> int:
         commit=time.strftime("%Y%m%d-%H%M%S"),
     )
     recorder = Recorder(Path("replays") / f"{header.commit}.jsonl.gz", header)
+    # Deliberately outside the startup try: an unconfirmed session is a reason to
+    # hold orders, not a reason to exit, so a daemon started before the open can
+    # wait it out and begin trading once the pull reports AFTERNOON.
+    session = SessionGate(gateway.load_market_state, clock)
     engine = Engine(
         bus=bus,
         clock=clock,
         sink=gateway,
-        total_assets=args.total_assets,
+        session=session,
+        total_assets=total_assets,
         positions=positions,
+        sold_today=sold_today,
         symbol_meta=meta,
     )
-    await gateway.start(universe, bus, clock)
+    try:
+        await gateway.start(universe, bus, clock)
+    except GatewayError as exc:
+        print(f"gateway subscribe failed: {exc}", file=sys.stderr)
+        gateway.close()
+        return 2
     pump = EventPump(bus, engine, recorder)
     pump_task = asyncio.create_task(pump.run_forever())
     record_task = asyncio.create_task(recorder.run())
-    print(f"daemon running: {len(universe)} symbols, {len(positions)} positions")
+    open_now = session.is_open()
+    print(
+        f"daemon running: {len(universe)} symbols, {len(positions)} positions, "
+        f"{len(sold_today)} sold today, total_assets={total_assets:.2f}, "
+        f"session={session.state}"
+        f"{'' if open_now else ' (orders blocked)'}"
+    )
     try:
         await asyncio.sleep(max(0.0, args.minutes * 60.0))
         if args.entries:
@@ -141,7 +182,8 @@ async def _run_live(args: argparse.Namespace) -> int:
     snapshot = engine.latency_snapshot()
     print(
         f"orders placed: {engine.orders_this_run}; "
-        f"latency p50={snapshot.p50_ms}ms p95={snapshot.p95_ms}ms p99={snapshot.p99_ms}ms"
+        f"latency p50={snapshot.p50_ms}ms p95={snapshot.p95_ms}ms p99={snapshot.p99_ms}ms; "
+        f"session={session.state} blocked_probes={session.blocked}"
     )
     print(f"replay log: {recorder.path}")
     return 0
@@ -152,10 +194,15 @@ async def _run_replay(args: argparse.Namespace) -> int:
     positions, sold_today = _load_state(args.state)
     bus = Bus()
     clock = ReplayClock()
+    # The recorded log holds no market state, so replay takes the session from the
+    # operator rather than guessing from a wall clock it does not read. A fixed
+    # value keeps replayed decisions reproducible, which is the point of replay.
+    session = SessionGate(lambda: args.session_state, clock)
     engine = Engine(
         bus=bus,
         clock=clock,
         sink=RecordingSink(),
+        session=session,
         total_assets=args.total_assets,
         positions=positions,
         sold_today=sold_today,
@@ -186,7 +233,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_parser.add_argument("--host", default="127.0.0.1")
     run_parser.add_argument("--port", type=int, default=11111)
     run_parser.add_argument("--minutes", type=float, default=1.0)
-    run_parser.add_argument("--total-assets", type=float, default=1_000_000.0)
+    run_parser.add_argument(
+        "--total-assets",
+        type=float,
+        default=None,
+        help="override the account assets read from OpenD",
+    )
     run_parser.add_argument("--entries", action="store_true", help="run one entry pass")
 
     replay_parser = subparsers.add_parser("replay", help="offline replay of a session log")
@@ -194,6 +246,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     replay_parser.add_argument("--meta", type=Path, help="entry fundamentals JSON")
     replay_parser.add_argument("--state", type=Path, help="initial state JSON")
     replay_parser.add_argument("--total-assets", type=float, default=1_000_000.0)
+    replay_parser.add_argument(
+        "--session-state",
+        default="AFTERNOON",
+        help=(
+            "session the replay assumes; any value outside "
+            "config.US_REGULAR_SESSION_STATES blocks every order, so a pre-market "
+            "recording can be replayed as it actually behaved"
+        ),
+    )
     replay_parser.add_argument("--entries", action="store_true", help="run one entry pass")
 
     args = parser.parse_args(argv)

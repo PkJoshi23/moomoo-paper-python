@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 
 import pytest
 
 from moomoo_pilot.models import Side
 from moomoo_pilot.runtime.bus import Bus
 from moomoo_pilot.runtime.clock import ReplayClock
-from moomoo_pilot.runtime.engine import Engine, RecordingSink, SymbolMeta
+from moomoo_pilot.runtime.engine import Engine, RecordingSink, SessionGate, SymbolMeta
 from moomoo_pilot.runtime.events import FillEvent, Tick
 from moomoo_pilot.types import Position
 
@@ -22,11 +23,15 @@ def build_engine(
     max_orders_per_run: int = 3,
     symbol_meta: dict[str, SymbolMeta] | None = None,
     sold_today: tuple[str, ...] = (),
+    session_state: object = "AFTERNOON",
+    session_probe: Callable[[], object] | None = None,
 ) -> Engine:
+    probe = session_probe if session_probe is not None else (lambda: session_state)
     return Engine(
         bus=Bus(),
         clock=clock,
         sink=sink,
+        session=SessionGate(probe, clock, max_age_ns=0),
         total_assets=1_000_000.0,
         positions=positions or {},
         sold_today=sold_today,
@@ -289,6 +294,151 @@ def test_engine_rejects_wrong_account() -> None:
             bus=Bus(),
             clock=clock,
             sink=sink,
+            session=SessionGate(lambda: "AFTERNOON", clock),
             total_assets=1_000_000.0,
             account_id="123",
         )
+
+
+def test_engine_requires_a_session_gate() -> None:
+    clock = ReplayClock()
+    with pytest.raises(TypeError, match="session"):
+        Engine(
+            bus=Bus(),
+            clock=clock,
+            sink=RecordingSink(),
+            total_assets=1_000_000.0,
+        )
+
+
+# TRADING is listed deliberately: this feed never emits it for a US regular
+# session, so a gate that accepted it would look healthy while blocking nothing
+# and fire on whatever the pre-market printer happens to quote. The dotted
+# MARKET_STATE.AFTERNOON form belongs to the SDK enum and is the gateway's job
+# to normalize, not the gate's to tolerate.
+NON_REGULAR_STATES = [
+    "PRE_MARKET_BEGIN",
+    "AFTER_HOURS_END",
+    "MORNING",
+    "TRADING",
+    "CLOSED",
+    "EMPTY",
+    "",
+    "MARKET_STATE.AFTERNOON",
+]
+
+
+@pytest.mark.parametrize("state", NON_REGULAR_STATES)
+def test_a_non_regular_session_blocks_the_stop_loss(state: str) -> None:
+    clock = ReplayClock()
+    sink = RecordingSink()
+    engine = build_engine(
+        clock,
+        sink,
+        positions={"AAPL": aapl_position()},
+        session_state=state,
+    )
+    advance_tick(engine, clock, sink, last=95.0, bid=94.98, ask=95.02)
+    assert sink.placed == []
+    assert engine.orders_this_run == 0
+
+
+@pytest.mark.parametrize("state", NON_REGULAR_STATES)
+def test_a_non_regular_session_blocks_the_entry_pass(state: str) -> None:
+    clock = ReplayClock()
+    sink = RecordingSink()
+    meta = {"AAPL": SymbolMeta(one_day_dollar_turnover=9e9, sma20=90.0)}
+    engine = build_engine(
+        clock,
+        sink,
+        symbol_meta=meta,
+        session_state=state,
+    )
+    advance_tick(engine, clock, sink, last=120.0, bid=119.98, ask=120.02)
+    assert asyncio.run(engine.refresh_universe()) == []
+    assert sink.placed == []
+
+
+def test_a_probe_that_raises_blocks_the_stop_loss() -> None:
+    clock = ReplayClock()
+    sink = RecordingSink()
+
+    def boom() -> str:
+        raise RuntimeError("thread bridge wedged")
+
+    engine = build_engine(
+        clock,
+        sink,
+        positions={"AAPL": aapl_position()},
+        session_probe=boom,
+    )
+    advance_tick(engine, clock, sink, last=95.0, bid=94.98, ask=95.02)
+    assert sink.placed == []
+
+
+def test_refusals_are_counted_so_a_blocked_run_stays_visible() -> None:
+    clock = ReplayClock()
+    sink = RecordingSink()
+    gate = SessionGate(lambda: "PRE_MARKET_BEGIN", clock, max_age_ns=0)
+    engine = Engine(
+        bus=Bus(),
+        clock=clock,
+        sink=sink,
+        session=gate,
+        total_assets=1_000_000.0,
+        positions={"AAPL": aapl_position()},
+    )
+    for _ in range(3):
+        advance_tick(engine, clock, sink, last=95.0, bid=94.98, ask=95.02)
+    assert sink.placed == []
+    assert gate.blocked == 3
+    assert gate.state == "PRE_MARKET_BEGIN"
+
+
+def test_the_gate_reuses_the_answer_until_the_window_expires() -> None:
+    clock = ReplayClock()
+    calls: list[int] = []
+
+    def probe() -> str:
+        calls.append(1)
+        return "AFTERNOON"
+
+    gate = SessionGate(probe, clock, max_age_ns=5_000_000_000)
+    assert gate.is_open() is True
+    clock.advance_to(1)
+    clock.advance_to(1_000_000_000)
+    assert gate.is_open() is True
+    assert len(calls) == 1
+    clock.advance_to(6_000_000_000)
+    assert gate.is_open() is True
+    assert len(calls) == 2
+
+
+def test_the_gate_opens_on_its_own_once_the_session_starts() -> None:
+    """A daemon started pre-market must begin working without a restart."""
+    clock = ReplayClock()
+    reported = {"state": "PRE_MARKET_BEGIN"}
+    sink = RecordingSink()
+    gate = SessionGate(lambda: reported["state"], clock, max_age_ns=0)
+    engine = Engine(
+        bus=Bus(),
+        clock=clock,
+        sink=sink,
+        session=gate,
+        total_assets=1_000_000.0,
+        positions={"AAPL": aapl_position()},
+    )
+    advance_tick(engine, clock, sink, last=95.0, bid=94.98, ask=95.02)
+    assert sink.placed == []
+    assert gate.blocked == 1
+    reported["state"] = "AFTERNOON"
+    advance_tick(engine, clock, sink, last=95.0, bid=94.98, ask=95.02)
+    assert len(sink.placed) == 1
+    assert gate.state == "AFTERNOON"
+
+
+def test_a_failed_probe_is_not_reported_as_an_open_session() -> None:
+    clock = ReplayClock()
+    gate = SessionGate(lambda: (_ for _ in ()).throw(RuntimeError("down")), clock)
+    assert gate.is_open() is False
+    assert gate.state == "PROBE_FAILED"

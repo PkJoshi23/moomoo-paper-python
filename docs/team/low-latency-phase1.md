@@ -1,7 +1,8 @@
 # Phase 1 Spec: Local Event-Driven Paper Runtime (OpenD + Replay Harness)
 
-Status: implemented for the bus, guards, replay harness, and latency recorder; the
-live OpenD recording slice is still pending.
+Status: bus, guards, replay harness, latency recorder, and the live OpenD push
+adapter are implemented and covered by a fake-SDK suite. What still requires a
+running OpenD is slice 1d: record a real session, replay it, and diff intents.
 Scope: add a local asyncio daemon against the Moomoo OpenD gateway (simulated
 account), with a deterministic replay harness and tick-to-trade latency
 instrumentation.
@@ -85,63 +86,60 @@ between engine and gateway. Phase 1 adds no new concepts to them except that
 `Quote.quote_age_seconds` is derived from the tick timestamp instead of a
 poll timestamp.
 
-## 4. Gateway code shape (gateway.py)
+## 4. Gateway shape (gateway.py)
 
-Confirmed against the moomoo-api docs (openapi.moomoo.com). Handlers run on an
-OpenD-managed push thread, so the bridge is `loop.call_soon_threadsafe`.
+Confirmed against moomoo-api 10.12.7208 and the docs at
+`https://openapi.moomoo.com/moomoo-api-doc/en/`. Two assumptions from the first
+draft of this spec were wrong, and both would have produced a daemon that
+silently did nothing:
 
-```python
-class _QuoteHandler(StockQuoteHandlerBase):
-    def __init__(self, loop, bus, clock, recorder):
-        self._loop, self._bus, self._clock, self._rec = loop, bus, clock, recorder
+- **The QUOTE push carries no bid/ask.** `parse_pb_BasicQot` yields `last_price`,
+  `open/high/low`, `prev_close_price`, `volume`, `turnover`, `suspension`,
+  `price_spread`, `sec_status`. A tick therefore comes from `QuoteMerger`, which
+  pairs a last price (QUOTE or TICKER) with the best bid/ask from the ORDER_BOOK
+  push and emits only when both halves exist.
+- **SIMULATE sends no deal push.** Paper "does not support deals related
+  operations, including responding to the transaction push", so
+  `TradeDealHandlerBase` is registered nowhere. Fills are derived from the
+  `dealt_qty` delta on each order push by `FillTracker`, keyed per order id so a
+  replayed push cannot double-fill.
 
-    def on_recv_rsp(self, rsp_pb):
-        ret, data = super().on_recv_rsp(rsp_pb)
-        if ret == RET_OK:
-            # data: one row per symbol (last/bid/ask/volume/turnover/update time)
-            for row in data.itertuples():
-                tick = Tick(symbol=row.code, last=row.last_price,
-                            bid=row.bid_price, ask=row.ask_price,
-                            arrive_ns=self._clock.now_ns())
-                self._loop.call_soon_threadsafe(
-                    lambda t=tick: self._bus.publish(Topic.TICK, t))
-                self._rec.record(tick)          # background write, off hot path
-        return ret, data
+Handlers are registered on the two contexts, and each `set_handler` return code
+is checked because a rejected registration would starve a whole feed:
 
-class Gateway:
-    def __init__(self, host="127.0.0.1", port=11111):
-        self.qctx = OpenQuoteContext(host=host, port=port)
-        self.tctx = OpenSecTradeContext(filter_trdmarket=TrdMarket.US,
-                                        host=host, port=port,
-                                        security_firm=SecurityFirm.FUTUINC)
+| Context | Handler | Topic |
+|---|---|---|
+| quote | `StockQuoteHandlerBase` | last price only |
+| quote | `TickerHandlerBase` | last price only, filtered to `push_data_type == REALTIME` |
+| quote | `OrderBookHandlerBase` | `ORDER_BOOK` + bid/ask |
+| trade | `TradeOrderHandlerBase` | `ORDER_UPDATE` + derived `FILL` |
 
-    async def start(self, symbols, bus, clock, recorder):
-        self.qctx.set_handler(_QuoteHandler(asyncio.get_running_loop(), bus, clock, recorder))
-        await asyncio.to_thread(self.qctx.subscribe, symbols, [SubType.QUOTE])
-        # SubType.ORDER_BOOK and SubType.TICKER added in slice 1c after
-        # subscription-quota checks (see Verification points)
+Normalization runs on the OpenD push thread (so `arrive_ns` measures real
+arrival), then `loop.call_soon_threadsafe` carries the result onto the asyncio
+loop, where the merger and fill tracker mutate state. That keeps both
+single-threaded even though OpenD owns several push threads. Bad rows raise
+`ValueError` inside the normalizer and are dropped, never retried.
 
-    async def place_limit(self, intent) -> str:
-        ret, data = await asyncio.to_thread(
-            self.tctx.place_order,
-            price=float(intent.limit_price), qty=int(intent.quantity),
-            code=intent.symbol, trd_side=TrdSide.BUY if intent.side is Side.BUY else TrdSide.SELL,
-            trd_env=TrdEnv.SIMULATE,
-        )
-        if ret != RET_OK:
-            raise GatewayError(str(data))
-        return str(data["order_id"][0])   # confirm exact key on first live run
-```
+Account reads use the `*_query` names this version actually exposes; there is no
+`get_position_list`/`get_account_info`:
+
+- `position_list_query(trd_env=SIMULATE, acc_id=)` -> `code`, `qty`, `cost_price`
+- `accinfo_query(trd_env=SIMULATE, acc_id=)` -> `total_assets`
+- `order_list_query(trd_env=SIMULATE, acc_id=)` -> today's `trd_side`, giving
+  `sold_today` so a mid-day restart keeps the no-same-day-rebuy rule
+- `place_order(price, qty, code, trd_side, trd_env=SIMULATE, acc_id=)` -> frame
+  with an `order_id` column. Passing `acc_id` matters: without it the SDK
+  resolves the account by index, and several paper accounts would resolve
+  arbitrarily.
 
 Notes:
 - `place_order` is synchronous, so it runs in a thread via `asyncio.to_thread`;
-  the intent already carries `metrics["tick_arrive_ns"]`, and `latency.py`
-  stamps `sent_ns` immediately before this call.
-- Order updates and fills: `TradeOrderHandlerBase` / `TradeDealHandlerBase` on
-  the trade context, same bridge pattern, published to `Topic.ORDER_UPDATE` /
-  `Topic.FILL` for the engine's state machine and the recorder.
-- Modification/cancel map to `modify_order` / `cancel_order` with the same
-  invariants as docs/team/order-lifecycle.md (modify-in-place only).
+  the latency tracker stamps `sent_ns` immediately after the call returns.
+- There is no `cancel_order` on the trade context. Per-order cancel goes
+  through `modify_order` with `ModifyOrderOp.CANCEL`, which matches the
+  modify-in-place rule in docs/team/order-lifecycle.md.
+- `remark` is capped at 64 UTF-8 bytes, which fits `idempotency_key()` exactly
+  (sha256 hex). Not wired yet: the engine never stamps the key onto an intent.
 
 ## 5. Clock abstraction
 
@@ -209,17 +207,33 @@ Exit criteria for Phase 1: daemon runs a full session on the paper account
 within risk limits; replay of that session reproduces the same decisions;
 latency histogram published to the console (WebSocket dashboard is Phase 3).
 
-## 9. Verification points (confirm on first live run)
+## 9. Verification points
 
-1. Exact column names of the QUOTE push DataFrame (used `last_price`,
-   `bid_price`, `ask_price`, `code` above; verify against live data).
-2. `place_order` return frame key for the order id, and whether `trd_env`
-   must be passed per call or is implied by the sim account selection.
-3. Subscription quota: number of symbols allowed for `SubType.QUOTE`,
-   `SubType.ORDER_BOOK`, `SubType.TICKER` under the current market-data
-   permission; whether 25 symbols fit all three subtypes.
-4. QUOTE push cadence per symbol (docs imply multi-second snapshot pushes);
-   if too coarse for exits, promote `SubType.TICKER` prints to be the
-   primary exit trigger in slice 1c.
-5. OpenD reconnect behavior and whether `acc_list` confirms account 5829703
-   under `TrdEnv.SIMULATE`.
+Resolved from the moomoo-api 10.12.7208 source and the official docs, so they no
+longer need a live run:
+
+1. QUOTE push columns: no bid/ask (see section 4). Ticks are merged from
+   QUOTE/TICKER plus ORDER_BOOK.
+2. `place_order` returns `(RET_OK, DataFrame)` with an `order_id` column; the
+   3-tuple from the internal `PlaceOrder.unpack_rsp` is wrapped by the public
+   method. `trd_env` must be passed per call, and `acc_id` must be explicit.
+3. Subscription quota is account-tiered (100/300/1000/2000 symbols per subtype,
+   1 unit per symbol per subtype). 25 symbols across QUOTE + TICKER +
+   ORDER_BOOK is 75 units, inside the lowest tier.
+4. Deal pushes are unavailable on SIMULATE, so fills derive from the order push.
+   TICKER is subscribed as well, which is the fine-grained exit trigger;
+   backfilled prints (`push_data_type` BYDISCONN/CACHE) are dropped so a
+   reconnect cannot trigger on pre-gap prices.
+
+Still needs OpenD running (slice 1d):
+
+1. Which `MarketState` strings this SDK returns for a US stock in and out of the
+   regular session. `MarketState` has no `NORMAL` member, so the engine still
+   hardcodes `is_us_regular_session=True`; until the live values are pinned
+   down, only run the daemon inside RTH.
+2. Real QUOTE versus TICKER push cadence per symbol, and whether the
+   `max_tick_age_ms = 50` gate admits enough ticks to drive exits.
+3. Whether OpenD restores subscriptions after an auto-reconnect. If it does not,
+   the watchdog must re-subscribe rather than keep trading on a dead feed.
+4. That `acc_list` shows account 5829703 under `TrdEnv.SIMULATE` for
+   `SecurityFirm.FUTUINC`.
