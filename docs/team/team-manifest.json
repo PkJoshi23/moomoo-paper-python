@@ -93,7 +93,7 @@
     {
       "name": "moomoo-coordinator-v4",
       "id": "agent_00x17e7m3n474x9p552c",
-      "version": 2,
+      "version": 3,
       "role": "coordinator",
       "write_access": true,
       "owned_paths": [
@@ -239,7 +239,32 @@
       }
     ],
     "mcp_permission": "always_allow",
-    "live_tool_enforcement": "System prompt forbids trading_order_place, trading_order_cancel, trading_order_replace, trading_order_confirm, and all live/crypto tools. The current QCA API did not accept per-tool deny configuration.",
+    "per_tool_enforcement": {
+      "mechanism": "Agent tools[type=mcp_toolset].configs[] entries with enabled=false remove the tool from discovery and deny the call; the toolset default stays always_allow so read tools keep working.",
+      "reference": "https://docs.qoder.com/cloud-agents/permission-policies",
+      "applied_to_agents": [
+        "moomoo-coordinator-v4 (v3)",
+        "Moomoo paper cycle runner (v13)"
+      ],
+      "denied_mutating_tools": [
+        "sim_trade_input_order",
+        "sim_trade_modify_order",
+        "sim_trade_cancel_order",
+        "sim_trade_max_buy_sell",
+        "trading_order_place",
+        "trading_order_cancel",
+        "trading_order_replace",
+        "trading_order_confirm"
+      ],
+      "denied_other": [
+        "account_* (all 12 live-account tools)",
+        "crypto_account_* (all 10 tools)",
+        "option, warrant, future, and IPO quote tools",
+        "quote_modify_user_security"
+      ],
+      "verified_on": "2026-12-01"
+    },
+    "live_tool_enforcement": "Platform-level: every live trading_order_* tool, every crypto_account_* tool, and every sim_trade order tool is disabled per tool on both Moomoo-connected agents. System prompts forbid the same calls as a second layer. The earlier note claiming the QCA API rejected per-tool deny configuration was wrong; the failures were optimistic-concurrency version conflicts.",
     "child_agents_mcp_enabled": false
   },
   "moomoo_paper_account": {
@@ -258,19 +283,20 @@
     "mcp_server_url": "https://mcp.moomoo.com/mcp",
     "verifier_agent_id": "agent_00x0mf56w99fkcw34z3v",
     "verifier_session_id": "sess_00x0mfq56nh1c52l7l0k",
-    "allowed_tools": [
+    "read_only_tools_enabled": [
       "sim_trade_account_list",
       "sim_trade_cash_info",
       "sim_trade_position_list",
       "sim_trade_history_order_list",
-      "sim_trade_max_buy_sell",
       "quote_stock_screen",
       "quote_market_snapshot",
       "quote_stock_basicinfo",
-      "quote_market_state"
+      "quote_market_state",
+      "quote_history_kline"
     ],
     "order_tools_allowed": false,
-    "note": "Bind this Vault when creating each managed Session or Deployment. Only the coordinator has Moomoo MCP access. Execution lives in the local runtime daemon; the managed Cloud Agent uses this Vault read-only. sim_trade_input_order was removed from allowed_tools on 2026-12-01; the vault binding must mirror this list (edit in the Qoder Cloud Agents vault settings)."
+    "credential_only": true,
+    "note": "A Qoder vault is a credential container, not a permission boundary: it stores an mcp_oauth credential for https://mcp.moomoo.com/mcp and exposes no per-tool list, so the vault UI has no tool names to edit. Per-tool enforcement lives in each Agent's mcp_toolset configs (see tool_policy.per_tool_enforcement). Bind this vault when creating each managed Session or Deployment; the local runtime daemon authenticates through OpenD instead and never reads this vault."
   },
   "forward_template": {
     "name": "moomoo-paper-trading-pilot",
@@ -327,7 +353,7 @@
     "runner_agent": {
       "id": "agent_00x2l4gun44qojejuieg",
       "name": "Moomoo paper cycle runner",
-      "version": 12,
+      "version": 13,
       "role": "read-only auditor: verifies account state, positions, order history, risk-limit compliance, exit-trigger adherence, and stale working-order hygiene via read-only MCP calls; places, modifies, re-prices, and cancels nothing"
     },
     "order_lifecycle": {

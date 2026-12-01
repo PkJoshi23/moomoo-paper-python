@@ -47,6 +47,7 @@ Guardrails that hold in both modes:
 - Ticks older than 50 ms (silent stream stall), crossed books, and spreads above the gate are ignored.
 - Duplicate pushes cannot refire an order; delayed out-of-order fills cannot resurrect a closed position or double-count a buy.
 - Every session can be recorded to a gzip JSONL log and replayed byte-for-byte deterministically for audit.
+- The Cloud Agent's read-only status is enforced by configuration, not trust: `sim_trade_input_order`, `sim_trade_modify_order`, `sim_trade_cancel_order`, and `sim_trade_max_buy_sell` are disabled per tool on both Moomoo-connected agents, so they never reach the model. The vault binding holds only the MCP credential and grants no tool permissions.
 
 ## Trading rules
 
