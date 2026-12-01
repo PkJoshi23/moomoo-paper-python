@@ -162,6 +162,9 @@ def main() -> None:
             "unrealized_pnl": float(row["profit"]),
         }
         for row in positions
+        # The paper account keeps closed symbols as quantity-0 rows, and the gate
+        # drops them before counting the book, so the panel must not list them either.
+        if float(row["qty"]) > 0
     ]
 
     order_rows = [
