@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0a0e14">
+  <meta name="description" content="Private monitoring dashboard for the Moomoo paper-trading agent team.">
+  <title>Moomoo Pilot · Trading Desk</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <svg class="icon-library" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M9 12v2M15 12v2M9 17h6"/><circle cx="12" cy="3" r="1"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.4 3.2 7.7 7.5 9.5 4.3-1.8 7.5-5.1 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.6-2L20 8M4 16l2.3 2A7 7 0 0 0 18 16"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5M12 17h.01"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 6h14a2 2 0 0 1 2 2v10H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M16 12h6v4h-6a2 2 0 0 1 0-4Z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15l4-5 3 3 5-7"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <header class="topnav">
+      <a class="brand" href="#overview" aria-label="Moomoo Pilot overview">
+        <span class="brand-mark">M</span>
+        <span><strong>moomoo</strong><small>pilot desk</small></span>
+      </a>
+      <nav aria-label="Dashboard sections">
+        <button class="nav-item" data-view="overview"><svg><use href="#i-grid"/></svg>Overview</button>
+        <button class="nav-item" data-view="breadth"><svg><use href="#i-bars"/></svg>Liquid movers</button>
+        <button class="nav-item" data-view="rotation"><svg><use href="#i-layers"/></svg>Sector rotation</button>
+        <button class="nav-item" data-view="agents"><svg><use href="#i-bot"/></svg>Agents<span class="nav-count">4</span></button>
+        <button class="nav-item" data-view="journal"><svg><use href="#i-activity"/></svg>Journal</button>
+        <button class="nav-item" data-view="activity"><svg><use href="#i-activity"/></svg>Activity</button>
+        <button class="nav-item" data-view="risk"><svg><use href="#i-shield"/></svg>Risk &amp; rules</button>
+      </nav>
+      <div class="workspace-chip"><span class="status-dot"></span> Paper workspace</div>
+    </header>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Trading operations</p>
+          <h1 id="page-title">Overview</h1>
+        </div>
+        <div class="topbar-actions">
+          <span id="connection-badge" class="connection-badge"><span class="status-dot"></span>Loading</span>
+          <button id="refresh-button" class="icon-button" aria-label="Refresh dashboard" title="Refresh dashboard"><svg><use href="#i-refresh"/></svg></button>
+          <div class="avatar" title="Account owner">PJ</div>
+        </div>
+      </header>
+
+      <section class="market-strip" aria-label="Market status">
+        <div><span class="market-state" id="market-state">Closed</span><span id="market-detail">US market · after hours</span></div>
+        <div class="market-strip-right"><svg><use href="#i-clock"/></svg><span id="last-updated">Checking latest snapshot</span></div>
+      </section>
+
+      <section id="view-overview" class="view active">
+        <div class="metric-grid">
+          <article class="metric-card primary-metric">
+            <div class="metric-label"><span>Total assets</span><svg><use href="#i-wallet"/></svg></div>
+            <p class="metric-value" id="total-assets">$1,000,000<span>.00</span></p>
+            <div class="metric-foot"><span class="positive">+$0.00 (0.00%)</span><span>today</span></div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label"><span>Buying power</span><svg><use href="#i-chart"/></svg></div>
+            <p class="metric-value" id="buying-power">$2,000,000<span>.00</span></p>
+            <div class="metric-foot"><span>Paper margin account</span></div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label"><span>Open positions</span><svg><use href="#i-layers"/></svg></div>
+            <p class="metric-value" id="open-positions">0<span class="value-suffix"> / 10</span></p>
+            <div class="metric-foot"><span id="position-capacity">Capacity available</span></div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label"><span>Orders today</span><svg><use href="#i-activity"/></svg></div>
+            <p class="metric-value" id="orders-today">0</p>
+            <div class="metric-foot"><span class="mint-text">No duplicate submissions</span></div>
+          </article>
+        </div>
+
+        <div class="content-grid">
+          <article class="panel equity-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">Account performance</p><h2>Equity snapshot</h2></div>
+              <span class="pill neutral">Paper</span>
+            </div>
+            <div class="equity-summary"><strong id="equity-value">$1,000,000.00</strong><span id="equity-change">$0.00 today</span></div>
+            <div class="equity-chart" role="img" aria-label="No equity history collected yet; current total assets are shown above">
+              <div class="chart-grid"><span>$1.01M</span><span>$1.00M</span><span>$999K</span></div>
+              <svg viewBox="0 0 700 180" preserveAspectRatio="none" aria-hidden="true">
+                <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6ee7b7" stop-opacity=".18"/><stop offset="100%" stop-color="#6ee7b7" stop-opacity="0"/></linearGradient></defs>
+                <path d="M0 92 H700 V180 H0 Z" fill="url(#area)"/>
+                <path d="M0 92 H700" fill="none" stroke="#6ee7b7" stroke-width="2" stroke-dasharray="5 6"/>
+                <circle cx="700" cy="92" r="4" fill="#6ee7b7"/>
+              </svg>
+              <div class="chart-empty">No equity history collected yet. Current total assets are shown above.</div>
+            </div>
+            <div class="chart-axis"><span>Nov 30</span><span>Session start</span><span>Now</span></div>
+          </article>
+
+          <article class="panel agent-pulse">
+            <div class="panel-heading"><div><p class="eyebrow">Automation</p><h2>Agent pulse</h2></div><span class="pill success" id="agent-pulse-status">Standby</span></div>
+            <div class="pulse-hero"><div class="pulse-ring"><svg><use href="#i-bot"/></svg></div><div><strong>Coordinator v4</strong><span id="pulse-message">Waiting for market open</span></div></div>
+            <div class="pulse-row"><span>Next scheduled run</span><strong id="next-run">13:00 UTC</strong></div>
+            <div class="pulse-row"><span>Schedule</span><strong>Every 10 min</strong></div>
+            <div class="pulse-row"><span>Last review</span><strong class="mint-text" id="reviewer-status">PASS</strong></div>
+            <a class="text-link" href="#agents" data-view-link="agents">Inspect agent team <svg><use href="#i-arrow"/></svg></a>
+          </article>
+        </div>
+
+        <article class="panel candidates-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Latest decision cycle</p><h2>Strategy candidates</h2></div>
+            <div class="heading-meta"><span id="universe-count">5,986 screened</span><span class="pill warning" id="run-result">NO_TRADE</span></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Symbol</th><th>Decision</th><th>Order</th><th>Notional cap</th><th>Reason</th></tr></thead>
+              <tbody id="candidates-body"></tbody>
+            </table>
+          </div>
+          <div class="panel-note"><svg><use href="#i-shield"/></svg><span>The final gate rejected these intents before submission. No order reached Moomoo.</span></div>
+        </article>
+
+        <div class="bottom-grid">
+          <article class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">Execution</p><h2>Open positions</h2></div><span class="pill neutral" id="positions-count">0 positions</span></div>
+            <div id="positions-list" class="empty-state"><span class="empty-icon"><svg><use href="#i-layers"/></svg></span><strong>No open positions</strong><p>Approved paper orders will appear here after a fill.</p></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">Recent events</p><h2>Activity</h2></div><a class="text-link" href="#activity" data-view-link="activity">View all <svg><use href="#i-arrow"/></svg></a></div>
+            <div id="recent-activity" class="activity-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="view-breadth" class="view">
+        <div class="section-intro breadth-intro">
+          <div><p class="eyebrow">US equities · regular session</p><h2>Liquid movers</h2><p id="breadth-universe">The ten most liquid eligible US common stocks, ranked by dollar turnover.</p></div>
+          <div class="breadth-asof"><span class="pill warning" id="breadth-date">Loading snapshot</span><span id="breadth-coverage">RTH only · 09:30–16:00 ET</span></div>
+        </div>
+        <div class="breadth-summary-grid">
+          <article class="breadth-metric positive"><span>Bullish</span><strong id="breadth-advancers">—</strong><small id="breadth-advance-share">— of tracked</small></article>
+          <article class="breadth-metric"><span>Flat</span><strong id="breadth-unchanged">—</strong><small>Unchanged in session</small></article>
+          <article class="breadth-metric negative"><span>Bearish</span><strong id="breadth-decliners">—</strong><small id="breadth-decline-share">— of tracked</small></article>
+          <article class="breadth-metric tracked-metric"><span>Tracked</span><strong id="breadth-tracked">—</strong><small id="breadth-turnover">— turnover</small><div class="breadth-mini-balance"><span id="breadth-balance-gain"></span><span id="breadth-balance-loss"></span></div></article>
+        </div>
+        <div class="breadth-linkage" id="breadth-linkage">
+          <article class="panel breadth-chart-panel">
+            <div class="panel-heading"><div><p class="eyebrow">Price movement</p><h2>Intraday % change</h2></div><div class="heading-meta"><span id="breadth-chart-count">— names</span><span class="pill neutral" id="breadth-max-move">— max move</span></div></div>
+            <div id="breadth-chart" class="breadth-main-chart" role="img" aria-label="Real regular-session percentage-change lines for the liquid top 10"></div>
+            <div id="breadth-chart-readout" class="chart-readout">Hover a line to inspect a stock. Connectors link every stock to the Spine.</div>
+          </article>
+          <div class="breadth-spine"><div class="spine-heading"><span>Spine</span><small>Now</small></div><svg id="breadth-spine-chart" viewBox="0 0 180 360" preserveAspectRatio="none" role="img" aria-label="Current performance distribution of the liquid top 10"></svg></div>
+          <svg id="breadth-connectors" class="breadth-connectors" aria-hidden="true"></svg>
+          <div class="movers-grid">
+            <article class="panel movers-panel"><div class="panel-heading"><div><p class="eyebrow">Dollar turnover</p><h2>Liquid top 10</h2></div><span class="pill success">US common stocks</span></div><div id="breadth-gainers" class="mover-list"></div></article>
+          </div>
+        </div>
+        <div class="panel-note"><svg><use href="#i-alert"/></svg><span id="breadth-source-note">Dated Moomoo regular-session data. This view is not a live market feed.</span></div>
+      </section>
+
+      <section id="view-rotation" class="view">
+        <div class="section-intro breadth-intro">
+          <div><p class="eyebrow">US industries · regular-session capital flow</p><h2>Sector rotation</h2><p id="rotation-method">Moomoo industry flows from the most liquid US names.</p></div>
+          <div class="rotation-session-control"><label for="rotation-session">Session</label><select id="rotation-session" aria-label="Sector flow session"></select></div>
+        </div>
+        <div class="rotation-summary-grid">
+          <article class="rotation-metric inflow"><span>Tracked inflow</span><strong id="rotation-inflow">—</strong><small>Positive contributor flow</small></article>
+          <article class="rotation-metric outflow"><span>Tracked outflow</span><strong id="rotation-outflow">—</strong><small>Negative contributor flow</small></article>
+          <article class="rotation-metric"><span>Net flow</span><strong id="rotation-net">—</strong><small id="rotation-bias">—</small></article>
+          <article class="rotation-metric"><span>Coverage</span><strong id="rotation-coverage">—</strong><small id="rotation-date">—</small></article>
+        </div>
+        <article class="panel rotation-panel">
+          <div class="panel-heading rotation-heading">
+            <div><p class="eyebrow">Industry → contributor flow</p><h2>Money-flow ribbons</h2></div>
+            <div class="rotation-controls">
+              <div class="rotation-filters" role="group" aria-label="Sector flow filter">
+                <button class="active" data-rotation-filter="all">All</button>
+                <button data-rotation-filter="inflow">Inflow</button>
+                <button data-rotation-filter="outflow">Outflow</button>
+              </div>
+              <label class="search-box rotation-search"><svg><use href="#i-search"/></svg><input id="rotation-search" type="search" placeholder="Filter sector or stock" aria-label="Filter sector rotation"></label>
+              <button id="rotation-motion" class="rotation-motion" aria-pressed="true">Pause dots</button>
+            </div>
+          </div>
+          <div id="rotation-chart-wrap" class="rotation-chart-wrap"><svg id="rotation-chart" role="img" aria-label="Animated Moomoo industry capital-flow ribbons"></svg></div>
+          <div class="rotation-legend"><span><i class="inflow"></i>Inflow</span><span><i class="outflow"></i>Outflow</span><span>Ribbon width shows absolute contributor flow</span><span id="rotation-saved">—</span></div>
+        </article>
+        <div class="panel-note"><svg><use href="#i-alert"/></svg><span id="rotation-source-note">Dated Moomoo capital-flow data. Contributor coverage only.</span></div>
+      </section>
+
+      <section id="view-journal" class="view">
+        <div class="section-intro breadth-intro">
+          <div><p class="eyebrow">Decisions · orders · fills</p><h2>Execution journal</h2><p>Every verified decision and Moomoo paper-account execution record, linked to the agent run when the run ID is available.</p></div>
+          <div class="breadth-asof"><span class="pill warning" id="journal-as-of">Loading journal</span><span id="journal-account">Paper account · USD</span></div>
+        </div>
+        <div class="journal-summary-grid">
+          <article class="journal-metric negative"><span>Rejected intents</span><strong id="journal-rejected">—</strong><small>Blocked before submission</small></article>
+          <article class="journal-metric"><span>Order fills</span><strong id="journal-fills">—</strong><small id="journal-orders">— order records</small></article>
+          <article class="journal-metric"><span>Realized P&amp;L</span><strong id="journal-realized">—</strong><small>Closed paper trades</small></article>
+          <article class="journal-metric"><span>Unrealized P&amp;L</span><strong id="journal-unrealized">—</strong><small id="journal-day-pnl">— day P&amp;L</small></article>
+        </div>
+        <article class="panel journal-panel">
+          <div class="panel-heading journal-heading">
+            <div><p class="eyebrow">Audit trail</p><h2>Decision and execution records</h2></div>
+            <label class="search-box journal-search"><svg><use href="#i-search"/></svg><input id="journal-search" type="search" placeholder="Filter symbol, status, run" aria-label="Filter execution journal"></label>
+          </div>
+          <div class="journal-filters" role="group" aria-label="Journal event filter">
+            <button class="journal-filter active" data-journal-filter="all">All records</button>
+            <button class="journal-filter" data-journal-filter="decision">Decisions</button>
+            <button class="journal-filter" data-journal-filter="order">Orders</button>
+            <button class="journal-filter" data-journal-filter="fill">Fills</button>
+          </div>
+          <div class="table-wrap">
+            <table class="journal-table">
+              <thead><tr><th>Time</th><th>Symbol</th><th>Event</th><th>Status</th><th>Qty</th><th>Price</th><th>P&amp;L</th><th>Agent run</th><th>Details</th></tr></thead>
+              <tbody id="journal-body"></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="panel journal-positions">
+          <div class="panel-heading"><div><p class="eyebrow">Open exposure</p><h2>Paper positions</h2></div><span class="pill neutral" id="journal-position-count">0 positions</span></div>
+          <div id="journal-positions-body"></div>
+        </article>
+        <div class="panel-note"><svg><use href="#i-alert"/></svg><span id="journal-source-note">Dated Moomoo paper-account data. This view is not a live order feed.</span></div>
+      </section>
+
+      <section id="view-agents" class="view">
+        <div class="section-intro"><div><p class="eyebrow">Managed team</p><h2>Four specialists. One execution boundary.</h2><p>The coordinator alone can call Moomoo. Child agents stay network-free and work from normalized data.</p></div><span class="pill success">Deployment active</span></div>
+        <div id="agent-grid" class="agent-grid"></div>
+        <article class="panel run-panel">
+          <div class="panel-heading"><div><p class="eyebrow">Run history</p><h2>Cloud sessions</h2></div><span class="pill neutral">Read-only</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Session</th><th>Status</th><th>Result</th><th>Started</th><th>Credits</th></tr></thead><tbody id="runs-body"></tbody></table></div>
+        </article>
+      </section>
+
+      <section id="view-activity" class="view">
+        <div class="section-intro"><div><p class="eyebrow">Audit trail</p><h2>Activity</h2><p>Decision events and execution evidence from the latest verified cycle.</p></div><label class="search-box"><svg><use href="#i-search"/></svg><input id="activity-search" type="search" placeholder="Filter events" aria-label="Filter activity"></label></div>
+        <article class="panel"><div id="full-activity" class="activity-list full"></div></article>
+      </section>
+
+      <section id="view-risk" class="view">
+        <div class="section-intro"><div><p class="eyebrow">Fail-closed controls</p><h2>Risk &amp; rules</h2><p>These limits are checked before every simulated order. A failed check blocks submission.</p></div><span class="pill success"><svg><use href="#i-lock"/></svg>Paper only</span></div>
+        <div id="risk-grid" class="risk-grid"></div>
+        <article class="panel rules-panel"><div class="panel-heading"><div><p class="eyebrow">Execution policy</p><h2>Hard boundaries</h2></div></div><ul class="rule-list"><li><span>01</span><div><strong>US common stocks only</strong><p>Regular session, price at least $5, not suspended, spread at most 10 bps.</p></div></li><li><span>02</span><div><strong>Fresh data required</strong><p>Quotes must be 0–30 seconds old immediately before submission.</p></div></li><li><span>03</span><div><strong>No blind retries</strong><p>Unknown order results require history reconciliation before another attempt.</p></div></li><li><span>04</span><div><strong>No live orders</strong><p>The dashboard exposes no trading controls. Live and crypto tools remain prohibited.</p></div></li></ul></article>
+      </section>
+
+      <footer><span>Moomoo Pilot · Private paper-trading monitor</span><span>Data source: verified pilot snapshot + read-only Qoder Cloud Agents</span></footer>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="./app.js?v=20261130-live"></script>
+</body>
+</html>

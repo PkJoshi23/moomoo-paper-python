@@ -1,0 +1,510 @@
+{
+  "as_of": "2026-11-30T09:53:56.756623+00:00",
+  "market": "US equities",
+  "source": "Moomoo CLI: turnover ranking, owner industry plates, plate members, snapshots, regular-session capital flow",
+  "method": "Top 10 Moomoo industry plates by turnover of the top 40 US stocks; top 5 turnover contributors per plate",
+  "flow_definition": "Moomoo in_flow: capital inflow minus outflow for the regular session",
+  "coverage_note": "Contributor flow only. It is not total industry flow; the same current contributor set is used for both sessions.",
+  "ranked_universe": 40,
+  "industries_mapped": 12,
+  "contributors": 50,
+  "sessions": [
+    {
+      "date": "2026-11-25",
+      "label": "Last session",
+      "sectors": [
+        {
+          "code": "US.LIST2015",
+          "name": "Semiconductors",
+          "net_flow": 855874186.7,
+          "main_flow": -449123535.43,
+          "turnover": 63549213742.0,
+          "stocks": [
+            {
+              "symbol": "NVDA",
+              "name": "NVIDIA",
+              "net_flow": 541665552.03,
+              "main_flow": -167533672.59,
+              "turnover": 27653075640,
+              "price": 150.49
+            },
+            {
+              "symbol": "MU",
+              "name": "Micron Technology",
+              "net_flow": 201054208.49,
+              "main_flow": 3364377.79,
+              "turnover": 17017175277,
+              "price": 646.95
+            },
+            {
+              "symbol": "AMD",
+              "name": "Advanced Micro Devices",
+              "net_flow": 116644960.56,
+              "main_flow": -298345007.72,
+              "turnover": 9271564490,
+              "price": 424.54
+            },
+            {
+              "symbol": "INTC",
+              "name": "Intel",
+              "net_flow": -102547323.04,
+              "main_flow": -23761115.97,
+              "turnover": 4308948992,
+              "price": 57.4
+            },
+            {
+              "symbol": "AVGO",
+              "name": "Broadcom",
+              "net_flow": 99056788.66,
+              "main_flow": 37151883.06,
+              "turnover": 5298449343,
+              "price": 312.34
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2004",
+          "name": "Internet Content & Information",
+          "net_flow": 602324458.81,
+          "main_flow": 33502426.95,
+          "turnover": 19190354721.0,
+          "stocks": [
+            {
+              "symbol": "META",
+              "name": "Meta Platforms",
+              "net_flow": 310333294.41,
+              "main_flow": 55718652.69,
+              "turnover": 7009342494,
+              "price": 628.96
+            },
+            {
+              "symbol": "GOOGL",
+              "name": "Alphabet-A",
+              "net_flow": 193581127.43,
+              "main_flow": -13027787.33,
+              "turnover": 6195143166,
+              "price": 274.96
+            },
+            {
+              "symbol": "GOOG",
+              "name": "Alphabet-C",
+              "net_flow": 98718985.68,
+              "main_flow": 10298137.36,
+              "turnover": 3810171473,
+              "price": 272.44
+            },
+            {
+              "symbol": "SPOT",
+              "name": "Spotify Technology",
+              "net_flow": -28978887.3,
+              "main_flow": -1738894.76,
+              "turnover": 403152649,
+              "price": 620.38
+            },
+            {
+              "symbol": "NBIS",
+              "name": "NEBIUS",
+              "net_flow": 28669938.59,
+              "main_flow": -17747681.01,
+              "turnover": 1772544939,
+              "price": 89.46
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2470",
+          "name": "Software - Application",
+          "net_flow": 514475215.19,
+          "main_flow": -9055536.8,
+          "turnover": 16499920118.0,
+          "stocks": [
+            {
+              "symbol": "ANT",
+              "name": "Anthropic",
+              "net_flow": 439216372.57,
+              "main_flow": -2308426.32,
+              "turnover": 12843565955,
+              "price": 91.88
+            },
+            {
+              "symbol": "NOW",
+              "name": "ServiceNow",
+              "net_flow": 27760635.18,
+              "main_flow": -11370198.98,
+              "turnover": 660805123,
+              "price": 92.8
+            },
+            {
+              "symbol": "SNOW",
+              "name": "Snowflake",
+              "net_flow": 20229277.07,
+              "main_flow": 8687155.81,
+              "turnover": 769633560,
+              "price": 276.29
+            },
+            {
+              "symbol": "MSTR",
+              "name": "Strategy",
+              "net_flow": 17128273.44,
+              "main_flow": -5503276.04,
+              "turnover": 1346045999,
+              "price": 81.62
+            },
+            {
+              "symbol": "SHOP",
+              "name": "Shopify",
+              "net_flow": 10140656.93,
+              "main_flow": 1439208.73,
+              "turnover": 879869481,
+              "price": 141.78
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2089",
+          "name": "Aerospace & Defense",
+          "net_flow": 428060155.51,
+          "main_flow": 144684663.33,
+          "turnover": 8750530739.0,
+          "stocks": [
+            {
+              "symbol": "SPCX",
+              "name": "SpaceX",
+              "net_flow": 435693518.38,
+              "main_flow": 140827664.18,
+              "turnover": 6751977864,
+              "price": 133.59
+            },
+            {
+              "symbol": "AXON",
+              "name": "Axon Enterprise",
+              "net_flow": 26420941.32,
+              "main_flow": 16579143.19,
+              "turnover": 421585767,
+              "price": 363.48
+            },
+            {
+              "symbol": "RKLB",
+              "name": "Rocket Lab",
+              "net_flow": -12440666.74,
+              "main_flow": -3163954.42,
+              "turnover": 518469510,
+              "price": 50.88
+            },
+            {
+              "symbol": "BA",
+              "name": "Boeing",
+              "net_flow": -12043064.57,
+              "main_flow": -1879415.08,
+              "turnover": 545635392,
+              "price": 167.24
+            },
+            {
+              "symbol": "GE",
+              "name": "GE Aerospace",
+              "net_flow": -9570572.88,
+              "main_flow": -7678774.54,
+              "turnover": 512862206,
+              "price": 323.94
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2492",
+          "name": "Computer Hardware",
+          "net_flow": 257247627.47,
+          "main_flow": 34875646.77,
+          "turnover": 14336973128.0,
+          "stocks": [
+            {
+              "symbol": "DELL",
+              "name": "Dell Technologies",
+              "net_flow": 105264604.67,
+              "main_flow": 39215541.44,
+              "turnover": 2885860729,
+              "price": 316.96
+            },
+            {
+              "symbol": "SNDK",
+              "name": "SanDisk",
+              "net_flow": 96057136.9,
+              "main_flow": -4240620.84,
+              "turnover": 8046223842,
+              "price": 85.36
+            },
+            {
+              "symbol": "STX",
+              "name": "Seagate Technology",
+              "net_flow": 36656266.26,
+              "main_flow": 6327783.92,
+              "turnover": 1276343397,
+              "price": 509.66
+            },
+            {
+              "symbol": "WDC",
+              "name": "Western Digital",
+              "net_flow": 19214794.15,
+              "main_flow": 2392176.36,
+              "turnover": 1367250974,
+              "price": 292.11
+            },
+            {
+              "symbol": "ANET",
+              "name": "Arista Networks",
+              "net_flow": 54825.49,
+              "main_flow": -8819234.11,
+              "turnover": 761294186,
+              "price": 174.73
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2431",
+          "name": "Internet Retail",
+          "net_flow": 243975885.17,
+          "main_flow": -13192340.26,
+          "turnover": 9527174235.0,
+          "stocks": [
+            {
+              "symbol": "AMZN",
+              "name": "Amazon",
+              "net_flow": 203532673.61,
+              "main_flow": -5541048.79,
+              "turnover": 6895192405,
+              "price": 254.12
+            },
+            {
+              "symbol": "BABA",
+              "name": "Alibaba",
+              "net_flow": 23884172.53,
+              "main_flow": 3212422.1,
+              "turnover": 937352773,
+              "price": 89.68
+            },
+            {
+              "symbol": "PDD",
+              "name": "PDD Holdings",
+              "net_flow": 19885295.99,
+              "main_flow": -4418934.47,
+              "turnover": 633355781,
+              "price": 88.43
+            },
+            {
+              "symbol": "EBAY",
+              "name": "eBay",
+              "net_flow": -2165214.26,
+              "main_flow": -1961104.75,
+              "turnover": 364134255,
+              "price": 113.33
+            },
+            {
+              "symbol": "MELI",
+              "name": "MercadoLibre",
+              "net_flow": -1161042.7,
+              "main_flow": -4483674.35,
+              "turnover": 697139021,
+              "price": 1532.92
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2075",
+          "name": "Consumer Electronics",
+          "net_flow": 161775142.65,
+          "main_flow": 69502471.36,
+          "turnover": 8253401434.0,
+          "stocks": [
+            {
+              "symbol": "AAPL",
+              "name": "Apple",
+              "net_flow": 181295664.0,
+              "main_flow": 78914697.62,
+              "turnover": 8122578707,
+              "price": 358.54
+            },
+            {
+              "symbol": "SONY",
+              "name": "Sony",
+              "net_flow": -19145338.47,
+              "main_flow": -8567264.72,
+              "turnover": 110133256,
+              "price": 27.97
+            },
+            {
+              "symbol": "SONO",
+              "name": "Sonos",
+              "net_flow": -282831.12,
+              "main_flow": -514829.16,
+              "turnover": 14478894,
+              "price": 17.89
+            },
+            {
+              "symbol": "LPL",
+              "name": "LG Display",
+              "net_flow": -95997.42,
+              "main_flow": -273910.45,
+              "turnover": 3048851,
+              "price": 2.5
+            },
+            {
+              "symbol": "GPRO",
+              "name": "GoPro",
+              "net_flow": 3645.66,
+              "main_flow": -56221.93,
+              "turnover": 3161726,
+              "price": 0.5256
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2493",
+          "name": "Electrical Equipment & Parts",
+          "net_flow": 121288973.97,
+          "main_flow": 14116284.55,
+          "turnover": 2584425436.0,
+          "stocks": [
+            {
+              "symbol": "BE",
+              "name": "Bloom Energy",
+              "net_flow": 118453344.16,
+              "main_flow": 25544948.24,
+              "turnover": 1614657092,
+              "price": 163.02
+            },
+            {
+              "symbol": "VRT",
+              "name": "Vertiv Holdings",
+              "net_flow": 26285998.0,
+              "main_flow": 11519588.79,
+              "turnover": 640405581,
+              "price": 178.71
+            },
+            {
+              "symbol": "AEIS",
+              "name": "Advanced Energy Industries",
+              "net_flow": -20996991.41,
+              "main_flow": -18842207.91,
+              "turnover": 93813053,
+              "price": 207.005
+            },
+            {
+              "symbol": "HUBB",
+              "name": "Hubbell",
+              "net_flow": -4291070.07,
+              "main_flow": -799143.37,
+              "turnover": 139030687,
+              "price": 434.01
+            },
+            {
+              "symbol": "NVT",
+              "name": "nVent Electric",
+              "net_flow": 1837693.29,
+              "main_flow": -3306901.2,
+              "turnover": 96519023,
+              "price": 107.47
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2468",
+          "name": "Auto Manufacturers",
+          "net_flow": 108123331.94,
+          "main_flow": 15517734.1,
+          "turnover": 11337650046.0,
+          "stocks": [
+            {
+              "symbol": "TSLA",
+              "name": "Tesla",
+              "net_flow": 160619244.74,
+              "main_flow": 37765822.37,
+              "turnover": 10562872111,
+              "price": 400
+            },
+            {
+              "symbol": "STLA",
+              "name": "Stellantis NV",
+              "net_flow": -31478871.41,
+              "main_flow": -18268856.93,
+              "turnover": 156945072,
+              "price": 3.89
+            },
+            {
+              "symbol": "F",
+              "name": "Ford Motor",
+              "net_flow": -21329067.92,
+              "main_flow": -7765433.12,
+              "turnover": 249851973,
+              "price": 12.33
+            },
+            {
+              "symbol": "GM",
+              "name": "General Motors",
+              "net_flow": 2465328.33,
+              "main_flow": 3720953.97,
+              "turnover": 184824444,
+              "price": 85.2
+            },
+            {
+              "symbol": "RIVN",
+              "name": "Rivian Automotive",
+              "net_flow": -2153301.8,
+              "main_flow": 65247.81,
+              "turnover": 183156446,
+              "price": 12.18
+            }
+          ]
+        },
+        {
+          "code": "US.LIST2508",
+          "name": "Software - Infrastructure",
+          "net_flow": -61874622.38,
+          "main_flow": -93435948.92,
+          "turnover": 14319821085.0,
+          "stocks": [
+            {
+              "symbol": "CRWV",
+              "name": "CoreWeave",
+              "net_flow": -108080261.38,
+              "main_flow": -30885817.17,
+              "turnover": 1786685720,
+              "price": 44.15
+            },
+            {
+              "symbol": "MSFT",
+              "name": "Microsoft",
+              "net_flow": 93250583.8,
+              "main_flow": -21714739.71,
+              "turnover": 6150159286,
+              "price": 492.85
+            },
+            {
+              "symbol": "CRWD",
+              "name": "CrowdStrike",
+              "net_flow": -53221810.01,
+              "main_flow": -24146883.6,
+              "turnover": 1917830062,
+              "price": 217.2
+            },
+            {
+              "symbol": "PANW",
+              "name": "Palo Alto Networks",
+              "net_flow": 7094488.89,
+              "main_flow": -6266410.64,
+              "turnover": 1898507586,
+              "price": 366.76
+            },
+            {
+              "symbol": "PLTR",
+              "name": "Palantir",
+              "net_flow": -917623.68,
+              "main_flow": -10422097.8,
+              "turnover": 2566638431,
+              "price": 172.17
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "saved_sessions": []
+}

@@ -1,0 +1,7 @@
+{
+  "quotes": [
+    {"symbol": "AAAA", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 100.0, "spread_bps": 2.0, "quote_age_seconds": 2.0},
+    {"symbol": "BBBB", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 100.0, "spread_bps": 2.0, "quote_age_seconds": 2.0},
+    {"symbol": "CCCC", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 200.0, "spread_bps": 2.0, "quote_age_seconds": 2.0}
+  ]
+}

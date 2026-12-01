@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "project": "moomoo-paper-python",
   "workspace_id": "ws_00wdo99bwxam8m8zbfmg",
   "repository": {
@@ -40,67 +40,79 @@
     {
       "name": "moomoo-integration-engineer",
       "id": "agent_00x0i72qfw9ogytluwti",
-      "version": 2,
+      "version": 3,
       "role": "integration-engineer",
       "write_access": true,
       "owned_paths": [
         "pyproject.toml",
         ".gitignore",
-        "requirements-dev.txt",
-        "src/moomoo_agent/__init__.py",
-        "src/moomoo_agent/core/",
-        "src/moomoo_agent/brokers/",
-        "tests/unit/",
-        ".agent-work/integration-engineer/"
+        "moomoo_pilot/__init__.py",
+        "moomoo_pilot/config.py",
+        "moomoo_pilot/models.py",
+        "moomoo_pilot/types.py",
+        "moomoo_pilot/broker.py",
+        "moomoo_pilot/risk.py",
+        "moomoo_pilot/fixtures.py",
+        "moomoo_pilot/cli.py",
+        "tests/test_config.py",
+        "tests/test_models.py",
+        "tests/test_broker.py",
+        "tests/test_risk.py",
+        ".agent-work/integration/"
       ]
     },
     {
       "name": "moomoo-strategy-engineer",
       "id": "agent_00x0i73ftvzsw0ho8al5",
-      "version": 2,
+      "version": 4,
       "role": "strategy-engineer",
       "write_access": true,
       "owned_paths": [
-        "src/moomoo_agent/strategies/",
-        "src/moomoo_agent/backtest/",
-        "tests/backtest/",
-        "data/fixtures/",
-        ".agent-work/strategy-engineer/"
+        "moomoo_pilot/universe.py",
+        "moomoo_pilot/strategy.py",
+        "moomoo_pilot/pipeline.py",
+        "moomoo_pilot/fixtures/",
+        "tests/test_universe.py",
+        "tests/test_strategy.py",
+        "tests/test_pipeline.py",
+        ".agent-work/strategy/"
       ]
     },
     {
       "name": "moomoo-risk-reviewer",
       "id": "agent_00x0i73wh7jls7o9zahf",
-      "version": 2,
+      "version": 3,
       "role": "risk-reviewer",
       "write_access": false,
       "owned_paths": []
     },
     {
-      "name": "moomoo-coordinator-v2",
-      "id": "agent_00x0okjsveku8gi31jd3",
-      "version": 1,
+      "name": "moomoo-coordinator-v4",
+      "id": "agent_00x17e7m3n474x9p552c",
+      "version": 2,
       "role": "coordinator",
       "write_access": true,
       "owned_paths": [
         "docs/team/",
-        ".agent-work/coordinator/"
+        ".agent-work/coordinator/",
+        ".agent-work/order-intent.json",
+        ".agent-work/no-trade-proof.json"
       ],
       "roster": [
         {
           "type": "agent",
           "id": "agent_00x0i72qfw9ogytluwti",
-          "version": 2
+          "version": 3
         },
         {
           "type": "agent",
           "id": "agent_00x0i73ftvzsw0ho8al5",
-          "version": 2
+          "version": 4
         },
         {
           "type": "agent",
           "id": "agent_00x0i73wh7jls7o9zahf",
-          "version": 2
+          "version": 3
         },
         {
           "type": "self"
@@ -111,6 +123,71 @@
   "skill_usage": {
     "scope": "qoder-ide-chat-and-planning",
     "cloud_agents_read_project_skills": false
+  },
+  "universe_selector": {
+    "version": 1,
+    "owner": "moomoo-strategy-engineer",
+    "data_mode": "coordinator-normalized-live-moomoo-data",
+    "network_calls_allowed": false,
+    "network_owner": "moomoo-coordinator-v4",
+    "source_tools": [
+      "quote_stock_screen",
+      "quote_market_snapshot",
+      "quote_stock_basicinfo",
+      "quote_market_state"
+    ],
+    "rules": {
+      "market": "US",
+      "required_market_state": "TRADING",
+      "candidate_limit": 25,
+      "minimum_price_usd": "5",
+      "allowed_stock_type": "STOCK",
+      "exclude_suspended": true,
+      "maximum_spread_bps": "10",
+      "maximum_quote_age_seconds": 30,
+      "result_limit": 10,
+      "sort": [
+        "turnover_desc",
+        "symbol_asc"
+      ],
+      "fewer_than_limit_allowed": true,
+      "relax_filters_to_fill_limit": false
+    },
+    "output": [
+      "symbol",
+      "one_day_dollar_turnover",
+      "price",
+      "spread_bps",
+      "quote_age_seconds",
+      "digest"
+    ],
+    "pilot_behavior": "Run before strategy evaluation; emit no OrderIntent when the selected universe is empty."
+  },
+  "local_implementation": {
+    "package": "moomoo_pilot",
+    "selector": "moomoo_pilot/universe.py",
+    "pipeline": "moomoo_pilot/pipeline.py",
+    "strategy": "moomoo_pilot/strategy.py",
+    "selector_tests": "tests/test_universe.py",
+    "verified": {
+      "tests_passed": 61,
+      "ruff": "pass",
+      "mypy": "pass",
+      "main_universe": [
+        "NVDA",
+        "AAPL",
+        "MSFT",
+        "AMZN",
+        "GOOGL",
+        "META",
+        "TSLA",
+        "AVGO",
+        "AMD",
+        "INTC"
+      ],
+      "main_digest": "fa23962f39a904f9b94128d0c038e898af3d7a30696a400f91fa712c4499c44c",
+      "empty_fixture_intents": 0
+    }
   },
   "local_skills": {
     "karpathy-guidelines": {
@@ -126,13 +203,12 @@
     "always_allow": [
       "Read",
       "Glob",
-      "Grep"
-    ],
-    "always_ask": [
+      "Grep",
       "Bash",
       "Edit",
       "Write"
     ],
+    "always_ask": [],
     "coordinator_also_allows": [
       "DeliverArtifacts"
     ],
@@ -141,7 +217,16 @@
       "Glob",
       "Grep"
     ],
-    "mcp_servers": []
+    "mcp_servers": [
+      {
+        "name": "moomoo",
+        "url": "https://mcp.moomoo.com/mcp",
+        "owner": "moomoo-coordinator-v4"
+      }
+    ],
+    "mcp_permission": "always_allow",
+    "live_tool_enforcement": "System prompt forbids trading_order_place, trading_order_cancel, trading_order_replace, trading_order_confirm, and all live/crypto tools. The current QCA API did not accept per-tool deny configuration.",
+    "child_agents_mcp_enabled": false
   },
   "moomoo_paper_account": {
     "account_id": "5829703",
@@ -162,10 +247,17 @@
     "allowed_tools": [
       "sim_trade_account_list",
       "sim_trade_cash_info",
-      "sim_trade_position_list"
+      "sim_trade_position_list",
+      "sim_trade_history_order_list",
+      "sim_trade_max_buy_sell",
+      "sim_trade_input_order",
+      "quote_stock_screen",
+      "quote_market_snapshot",
+      "quote_stock_basicinfo",
+      "quote_market_state"
     ],
-    "order_tools_allowed": false,
-    "note": "The running pilot Session predates this Vault and cannot gain it mid-run. Bind the Vault when creating any follow-up Session."
+    "order_tools_allowed": true,
+    "note": "Bind this Vault when creating each managed Session or Deployment. Only the coordinator has Moomoo MCP access."
   },
   "forward_template": {
     "name": "moomoo-paper-trading-pilot",
@@ -177,6 +269,7 @@
     "repository": "https://github.com/PkJoshi23/moomoo-paper-python.git",
     "trading_mode": "paper",
     "skill_usage_scope": "qoder-ide-only",
+    "universe_selector_version": 1,
     "environment_variables": {
       "TRADING_MODE": "paper",
       "LIVE_TRADING": "false",
@@ -187,19 +280,59 @@
     "order_execution_allowed": false,
     "note": "Forward uses a separate personal-space resource directory. The managed moomoo Vault is not visible there, so this Template runs the local-fixture pilot without moomoo MCP until a Forward-accessible Vault is added."
   },
+  "risk_limits": {
+    "account_id": "5829703",
+    "market_id": 100,
+    "order_type": "limit",
+    "order_side": "buy; sell only as full-position exits",
+    "maximum_order_notional_usd": "1000",
+    "maximum_concurrent_positions": 10,
+    "minimum_total_assets_usd": "999500",
+    "maximum_spread_bps": "10",
+    "maximum_quote_age_seconds": 30,
+    "maximum_total_orders_per_run": 3,
+    "maximum_sell_orders_per_run": 3,
+    "exit_stop_loss_pct": 5.0,
+    "exit_take_profit_pct": 10.0,
+    "exit_max_slippage_pct": 2.0,
+    "exit_max_spread_bps": 50,
+    "exit_quantity_policy": "Full position only; sell quantity must equal the held quantity",
+    "duplicate_symbol_policy": "No new buy when the symbol is held or has an order submitted today; no same-day rebuy after a sell",
+    "unknown_submission_policy": "Reconcile sim_trade_history_order_list before any retry",
+    "live_trading_allowed": false
+  },
   "pilot": {
-    "name": "deterministic-paper-slice",
-    "data_mode": "local-fixtures",
-    "network_calls_allowed": false,
+    "name": "autonomous-paper-slice",
+    "data_mode": "live-moomoo-normalized-by-coordinator",
+    "network_calls_allowed": true,
+    "network_owner": "moomoo-coordinator-v4",
     "live_trading_allowed": false,
-    "order_execution": "human-approved moomoo MCP call outside Cloud Agents",
+    "order_execution": "autonomous sim_trade_input_order through coordinator",
+    "session_id": "sess_00x17feyp9qm90v1bv9m",
+    "deployment_id": "dep_00x187lrtpblsx9uhq0o",
+    "runner_agent": {
+      "id": "agent_00x2l4gun44qojejuieg",
+      "name": "Moomoo paper cycle runner",
+      "version": 8
+    },
+    "schedule": {
+      "cron": "0/10 13-20 * * 1-5",
+      "timezone": "UTC",
+      "market_session_guard": "Submit orders only when quote_market_state is TRADING"
+    },
     "acceptance": [
       "All new tests pass",
       "Ruff passes on touched Python files",
       "Mypy passes on touched Python files",
       "Paper-mode guard fails closed",
-      "No credentials or network calls in pilot",
-      "Reviewer findings recorded"
+      "Universe selector tests pass, including spread, staleness, session, instrument type, and determinism checks",
+      "Pilot consumes the selected universe and emits no intent for an empty universe",
+      "Account 5829703 and market 100 are verified before any order",
+      "Only simulated BUY LIMIT orders are submitted",
+      "Risk limits and duplicate-order checks pass before every submission",
+      "Unknown submissions are reconciled before retry",
+      "No credentials or project Skill reads",
+      "Reviewer findings and execution evidence are recorded"
     ]
   }
 }

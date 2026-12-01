@@ -1,0 +1,25 @@
+[project]
+name = "moomoo-pilot"
+version = "0.1.0"
+description = "Paper-only trading pilot: shared contracts and a non-executing broker."
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+files = ["moomoo_pilot"]

@@ -1,0 +1,41 @@
+"""Frozen paper-mode configuration and fail-closed guards.
+
+Network access, moomoo MCP calls, and live order execution are prohibited for
+this package. Paper trading is the only permitted mode and the guard below
+fails closed if live mode is ever requested.
+"""
+
+PAPER_TRADING_ONLY: bool = True
+
+UNIVERSE_TOP_N_TURNOVER = 25
+UNIVERSE_MIN_PRICE_USD = 5.0
+UNIVERSE_MAX_SPREAD_BPS = 10.0
+UNIVERSE_MAX_QUOTE_AGE_SECONDS = 30.0
+UNIVERSE_MAX_CANDIDATES = 10
+ALLOWED_SECURITY_TYPE = "STOCK"
+
+MAX_CONCURRENT_POSITIONS = 10
+MAX_ORDER_NOTIONAL_USD = 1000.0
+MIN_TOTAL_ASSETS_USD = 999500.0
+MAX_TOTAL_ORDERS_PER_RUN = 3
+
+EXIT_STOP_LOSS_PCT = 5.0
+EXIT_TAKE_PROFIT_PCT = 10.0
+MAX_SELL_ORDERS_PER_RUN = 3
+EXIT_MAX_SLIPPAGE_PCT = 2.0
+EXIT_MAX_SPREAD_BPS = 50.0
+EXIT_MAX_QUOTE_AGE_SECONDS = 30.0
+NO_REBUY_AFTER_SELL_SAME_DAY = True
+
+PAPER_ACCOUNT_ID = "5829703"
+PAPER_MARKET_ID = 100
+
+
+def assert_paper_only() -> None:
+    """Fail closed unless paper-only mode is enabled.
+
+    Raises:
+        RuntimeError: if :data:`PAPER_TRADING_ONLY` is not ``True``.
+    """
+    if not PAPER_TRADING_ONLY:
+        raise RuntimeError("live trading is prohibited; PAPER_TRADING_ONLY must be True")

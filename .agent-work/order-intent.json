@@ -1,0 +1,58 @@
+{
+  "fixture": "main",
+  "intents": [
+    {
+      "limit_price": 120.5,
+      "order_type": "LIMIT",
+      "paper_only": true,
+      "quantity": 8,
+      "reason": "rank 1 turnover=9000000000.0",
+      "side": "BUY",
+      "strategy_id": "turnover_top_v1",
+      "symbol": "NVDA",
+      "universe_digest": "fa23962f39a904f9b94128d0c038e898af3d7a30696a400f91fa712c4499c44c"
+    },
+    {
+      "limit_price": 190.2,
+      "order_type": "LIMIT",
+      "paper_only": true,
+      "quantity": 5,
+      "reason": "rank 2 turnover=8500000000.0",
+      "side": "BUY",
+      "strategy_id": "turnover_top_v1",
+      "symbol": "AAPL",
+      "universe_digest": "fa23962f39a904f9b94128d0c038e898af3d7a30696a400f91fa712c4499c44c"
+    },
+    {
+      "limit_price": 420.1,
+      "order_type": "LIMIT",
+      "paper_only": true,
+      "quantity": 2,
+      "reason": "rank 3 turnover=8000000000.0",
+      "side": "BUY",
+      "strategy_id": "turnover_top_v1",
+      "symbol": "MSFT",
+      "universe_digest": "fa23962f39a904f9b94128d0c038e898af3d7a30696a400f91fa712c4499c44c"
+    }
+  ],
+  "no_trade": false,
+  "no_trade_reason": null,
+  "paper_only": true,
+  "selected_universe": {
+    "candidate_count": 10,
+    "candidates": [
+      "NVDA",
+      "AAPL",
+      "MSFT",
+      "AMZN",
+      "GOOGL",
+      "META",
+      "TSLA",
+      "AVGO",
+      "AMD",
+      "INTC"
+    ],
+    "digest": "fa23962f39a904f9b94128d0c038e898af3d7a30696a400f91fa712c4499c44c",
+    "shortlist_size": 18
+  }
+}

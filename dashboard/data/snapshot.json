@@ -1,0 +1,475 @@
+{
+  "as_of": "2026-12-01T01:19:49.025767+00:00",
+  "account": {
+    "name": "US Margin Account",
+    "mode": "Paper Trading",
+    "account_id": "5829703",
+    "market_id": 100,
+    "currency": "USD",
+    "cash": 990940.105,
+    "total_assets": 1000121.755,
+    "buying_power": 1991061.86,
+    "positions_count": 11,
+    "as_of": "2026-12-01T01:19:49.025767+00:00",
+    "source": "Moomoo simulated account funds, positions, and order history",
+    "starting_assets": 1000000.0,
+    "long_market_value": 9181.65
+  },
+  "performance": {
+    "day_pnl": 121.76,
+    "day_pnl_percent": 0.012,
+    "open_positions": 11,
+    "orders_today": 11,
+    "closed_trades": 0
+  },
+  "market": {
+    "state": "AFTER_HOURS_END",
+    "is_open": false,
+    "session": "US regular session",
+    "as_of": "2026-12-01T01:19:49.025767+00:00",
+    "quote_symbol": "US.AAPL",
+    "traded_seconds": 23400.0,
+    "total_seconds": 23400.0,
+    "calendar": {
+      "market": "US",
+      "timezone": "America/New_York",
+      "open": "09:30",
+      "days": {
+        "2026-11-30": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-01": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-02": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-03": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-04": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-07": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-08": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-09": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-10": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-11": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-14": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-15": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-16": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-17": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-18": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-21": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-22": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-23": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-24": {
+          "session": "MORNING",
+          "trade_seconds": 12600
+        },
+        "2026-12-28": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-29": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-30": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2026-12-31": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2027-01-01": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        },
+        "2027-01-04": {
+          "session": "WHOLE",
+          "trade_seconds": 23400
+        }
+      }
+    }
+  },
+  "positions": [
+    {
+      "symbol": "META",
+      "name": "Meta Platforms",
+      "quantity": 1.0,
+      "average_cost": 628.385,
+      "last_price": 633.47,
+      "market_value": 633.47,
+      "unrealized_pnl": 5.085
+    },
+    {
+      "symbol": "SNDK",
+      "name": "SanDisk",
+      "quantity": 11.0,
+      "average_cost": 89.135,
+      "last_price": 89.83,
+      "market_value": 988.13,
+      "unrealized_pnl": 7.645
+    },
+    {
+      "symbol": "AMD",
+      "name": "Advanced Micro Devices",
+      "quantity": 2.0,
+      "average_cost": 432.32,
+      "last_price": 427.78,
+      "market_value": 855.56,
+      "unrealized_pnl": -9.08
+    },
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA",
+      "quantity": 6.0,
+      "average_cost": 149.69,
+      "last_price": 152.55,
+      "market_value": 915.3,
+      "unrealized_pnl": 17.16
+    },
+    {
+      "symbol": "TSLA",
+      "name": "Tesla",
+      "quantity": 2.0,
+      "average_cost": 406.765,
+      "last_price": 413.73,
+      "market_value": 827.46,
+      "unrealized_pnl": 13.93
+    },
+    {
+      "symbol": "ANT",
+      "name": "Anthropic",
+      "quantity": 9.0,
+      "average_cost": 99.56,
+      "last_price": 106.45,
+      "market_value": 958.05,
+      "unrealized_pnl": 62.01
+    },
+    {
+      "symbol": "SKHY",
+      "name": "SK hynix",
+      "quantity": 7.0,
+      "average_cost": 127.845,
+      "last_price": 127.46,
+      "market_value": 892.22,
+      "unrealized_pnl": -2.695
+    },
+    {
+      "symbol": "AAPL",
+      "name": "Apple",
+      "quantity": 2.0,
+      "average_cost": 354.73,
+      "last_price": 354.0,
+      "market_value": 708.0,
+      "unrealized_pnl": -1.46
+    },
+    {
+      "symbol": "MU",
+      "name": "Micron Technology",
+      "quantity": 1.0,
+      "average_cost": 687.22,
+      "last_price": 690.46,
+      "market_value": 690.46,
+      "unrealized_pnl": 3.24
+    },
+    {
+      "symbol": "SPCX",
+      "name": "SpaceX",
+      "quantity": 6.0,
+      "average_cost": 135.29,
+      "last_price": 137.92,
+      "market_value": 827.52,
+      "unrealized_pnl": 15.78
+    },
+    {
+      "symbol": "GOOGL",
+      "name": "Alphabet-A",
+      "quantity": 3.0,
+      "average_cost": 288.15,
+      "last_price": 295.16,
+      "market_value": 885.48,
+      "unrealized_pnl": 21.03
+    }
+  ],
+  "candidates": [],
+  "orders": [
+    {
+      "symbol": "AAPL",
+      "name": "Apple",
+      "order_id": "3129005",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 2.0,
+      "limit_price": 354.84,
+      "avg_fill_price": 354.73,
+      "notional": 709.46,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T18:10:31Z",
+      "filled_at": "2026-11-30T18:11:00Z"
+    },
+    {
+      "symbol": "META",
+      "name": "Meta Platforms",
+      "order_id": "3128888",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 1.0,
+      "limit_price": 628.52,
+      "avg_fill_price": 628.385,
+      "notional": 628.38,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T16:20:28Z",
+      "filled_at": "2026-11-30T16:20:33Z"
+    },
+    {
+      "symbol": "AMD",
+      "name": "Advanced Micro Devices",
+      "order_id": "3128864",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 2.0,
+      "limit_price": 432.35,
+      "avg_fill_price": 432.32,
+      "notional": 864.64,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T16:10:42Z",
+      "filled_at": "2026-11-30T16:10:54Z"
+    },
+    {
+      "symbol": "GOOGL",
+      "name": "Alphabet-A",
+      "order_id": "3128862",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 3.0,
+      "limit_price": 288.17,
+      "avg_fill_price": 288.15,
+      "notional": 864.45,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T16:10:36Z",
+      "filled_at": "2026-11-30T16:10:48Z"
+    },
+    {
+      "symbol": "SNDK",
+      "name": "SanDisk",
+      "order_id": "3128860",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 11.0,
+      "limit_price": 89.21,
+      "avg_fill_price": 89.135,
+      "notional": 980.49,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T16:10:30Z",
+      "filled_at": "2026-11-30T16:11:36Z"
+    },
+    {
+      "symbol": "TSLA",
+      "name": "Tesla",
+      "order_id": "3128844",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 2.0,
+      "limit_price": 406.88,
+      "avg_fill_price": 406.765,
+      "notional": 813.53,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T16:05:24Z",
+      "filled_at": "2026-11-30T16:05:27Z"
+    },
+    {
+      "symbol": "MU",
+      "name": "Micron Technology",
+      "order_id": "3128843",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 1.0,
+      "limit_price": 687.71,
+      "avg_fill_price": 687.22,
+      "notional": 687.22,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T16:05:18Z",
+      "filled_at": "2026-11-30T16:05:27Z"
+    },
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA",
+      "order_id": "3128842",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 6.0,
+      "limit_price": 149.71,
+      "avg_fill_price": 149.69,
+      "notional": 898.14,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T16:05:12Z",
+      "filled_at": "2026-11-30T16:05:54Z"
+    },
+    {
+      "symbol": "SKHY",
+      "name": "SK hynix",
+      "order_id": "3128663",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 7.0,
+      "limit_price": 128.02,
+      "avg_fill_price": 127.845,
+      "notional": 894.91,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T14:45:46Z",
+      "filled_at": "2026-11-30T14:45:54Z"
+    },
+    {
+      "symbol": "SPCX",
+      "name": "SpaceX",
+      "order_id": "3128662",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 6.0,
+      "limit_price": 135.32,
+      "avg_fill_price": 135.29,
+      "notional": 811.74,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T14:45:43Z",
+      "filled_at": "2026-11-30T14:45:48Z"
+    },
+    {
+      "symbol": "ANT",
+      "name": "Anthropic",
+      "order_id": "3128661",
+      "side": "BUY",
+      "order_type": "LIMIT",
+      "quantity": 9.0,
+      "limit_price": 99.83,
+      "avg_fill_price": 99.56,
+      "notional": 896.04,
+      "status": "FILLED",
+      "submitted_at": "2026-11-30T14:45:42Z",
+      "filled_at": "2026-11-30T14:45:54Z"
+    }
+  ],
+  "activity": [
+    {
+      "time": "2026-11-30T18:11:00Z",
+      "type": "trade",
+      "title": "1 paper order filled",
+      "detail": "AAPL 2 @ $354.73."
+    },
+    {
+      "time": "2026-11-30T16:20:33Z",
+      "type": "trade",
+      "title": "1 paper order filled",
+      "detail": "META 1 @ $628.38."
+    },
+    {
+      "time": "2026-11-30T16:11:36Z",
+      "type": "trade",
+      "title": "3 paper orders filled",
+      "detail": "SNDK 11 @ $89.14, GOOGL 3 @ $288.15, AMD 2 @ $432.32."
+    },
+    {
+      "time": "2026-11-30T16:05:54Z",
+      "type": "trade",
+      "title": "3 paper orders filled",
+      "detail": "NVDA 6 @ $149.69, MU 1 @ $687.22, TSLA 2 @ $406.76."
+    },
+    {
+      "time": "2026-11-30T14:45:54Z",
+      "type": "trade",
+      "title": "3 paper orders filled",
+      "detail": "ANT 9 @ $99.56, SPCX 6 @ $135.29, SKHY 7 @ $127.84."
+    }
+  ],
+  "latest_run": {
+    "id": null,
+    "title": "Moomoo paper cycle - every 10 minutes",
+    "status": "idle",
+    "result": "NO_TRADE",
+    "reason": "No Moomoo paper orders recorded in the last 60 minutes",
+    "started_at": "2026-12-01T01:10:00Z",
+    "finished_at": "2026-12-01T01:19:49Z",
+    "reviewer": "N/A",
+    "credits": null,
+    "active_seconds": null,
+    "selected_universe": [],
+    "universe_digest": "Derived from executed paper orders",
+    "orders_submitted": 0
+  },
+  "agents": [
+    {
+      "name": "Moomoo paper cycle runner",
+      "version": "v7",
+      "status": "idle",
+      "role": "MCP-only cycle: reconcile, screen with share-class dedupe, risk gate, up to 3 paper BUY LIMIT orders",
+      "model": "Auto"
+    }
+  ],
+  "deployment": {
+    "id": "dep_00x187lrtpblsx9uhq0o",
+    "name": "Moomoo autonomous paper trading",
+    "status": "active",
+    "cron": "0/10 13-20 * * 1-5",
+    "timezone": "UTC",
+    "interval_minutes": 10,
+    "next_run": "2026-12-01T13:00:00Z"
+  },
+  "risk_limits": {
+    "max_order_usd": 1000,
+    "max_positions": 10,
+    "min_assets_usd": 999500,
+    "max_spread_bps": 10,
+    "max_quote_age_seconds": 30,
+    "max_orders_per_run": 3,
+    "allowed_side": "BUY",
+    "allowed_order_type": "LIMIT",
+    "live_trading": false
+  }
+}
