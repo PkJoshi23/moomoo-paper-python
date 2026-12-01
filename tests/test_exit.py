@@ -44,6 +44,22 @@ def test_stop_loss_boundary_fires_with_full_quantity() -> None:
     assert intent.reason.startswith("stop_loss pnl=-5.00%")
     assert intent.strategy_id == "exit_stop_take_v1"
     assert intent.paper_only is True
+    assert intent.metrics == {
+        "trigger": "stop_loss",
+        "pnl_pct": -5.0,
+        "average_cost": 100.0,
+        "last_price": 95.0,
+        "anchor": "last",
+        "distance_below_last_pct": 0.0,
+    }
+
+
+def test_exit_metrics_anchor_at_bid() -> None:
+    (intent,) = evaluate_exits([make_position()], [make_quote(price=95.0, bid=94.8)])
+    assert intent.metrics["trigger"] == "stop_loss"
+    assert intent.metrics["anchor"] == "bid"
+    assert intent.metrics["distance_below_last_pct"] == round(0.2 / 95.0 * 100.0, 4)
+    assert intent.metrics["average_cost"] == 100.0
 
 
 def test_just_inside_stop_loss_does_not_fire() -> None:

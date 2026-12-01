@@ -29,6 +29,7 @@ def make_quote(
     one_day_dollar_turnover: float = 1e9,
     spread_bps: float = 2.0,
     quote_age_seconds: float = 5.0,
+    sma20: float | None = 1.0,
 ) -> Quote:
     return Quote(
         symbol=symbol,
@@ -39,6 +40,7 @@ def make_quote(
         one_day_dollar_turnover=one_day_dollar_turnover,
         spread_bps=spread_bps,
         quote_age_seconds=quote_age_seconds,
+        sma20=sma20,
     )
 
 
@@ -110,6 +112,47 @@ def test_future_quote_excluded() -> None:
     ]
     result = SELECTOR.select(quotes)
     assert symbols(result.candidates) == ["NOW"]
+
+
+# --- Momentum gate (20-day SMA) -------------------------------------------
+
+
+def test_momentum_gate_excludes_price_below_sma20() -> None:
+    quotes = [
+        make_quote("UP", one_day_dollar_turnover=1e9, price=100.0, sma20=90.0),
+        make_quote("DOWN", one_day_dollar_turnover=9e9, price=100.0, sma20=110.0),
+    ]
+    result = SELECTOR.select(quotes)
+    # Shortlist is turnover-ranked before the gate; only UP survives into candidates.
+    assert symbols(result.shortlist) == ["DOWN", "UP"]
+    assert symbols(result.candidates) == ["UP"]
+
+
+def test_momentum_gate_boundary_price_equals_sma20_passes() -> None:
+    quotes = [make_quote("EDGE", price=100.0, sma20=100.0)]
+    result = SELECTOR.select(quotes)
+    assert symbols(result.candidates) == ["EDGE"]
+
+
+def test_momentum_gate_missing_sma20_fails_closed() -> None:
+    quotes = [
+        make_quote("GOOD", sma20=90.0),
+        make_quote("NOSMA", one_day_dollar_turnover=9e9, sma20=None),
+    ]
+    result = SELECTOR.select(quotes)
+    assert symbols(result.candidates) == ["GOOD"]
+
+
+def test_candidates_promote_past_gated_shortlist_members() -> None:
+    quotes = [
+        make_quote(f"S{i:02d}", one_day_dollar_turnover=1e9 - i * 1e6, sma20=90.0)
+        for i in range(12)
+    ]
+    quotes[0] = make_quote("S00", one_day_dollar_turnover=1e9, sma20=200.0)
+    quotes[1] = make_quote("S01", one_day_dollar_turnover=1e9 - 1e6, sma20=200.0)
+    result = SELECTOR.select(quotes)
+    assert symbols(result.shortlist)[:2] == ["S00", "S01"]
+    assert symbols(result.candidates) == [f"S{i:02d}" for i in range(2, 12)]
 
 
 # --- Ordering, caps, determinism ------------------------------------------

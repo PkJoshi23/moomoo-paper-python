@@ -134,7 +134,8 @@
       "quote_stock_screen",
       "quote_market_snapshot",
       "quote_stock_basicinfo",
-      "quote_market_state"
+      "quote_market_state",
+      "quote_history_kline"
     ],
     "rules": {
       "market": "US",
@@ -145,6 +146,13 @@
       "exclude_suspended": true,
       "maximum_spread_bps": "10",
       "maximum_quote_age_seconds": 30,
+      "momentum_gate": {
+        "field": "sma20",
+        "source": "coordinator-computed SMA of the last 20 daily closes via quote_history_kline",
+        "applied_to": "turnover-ranked shortlist (25), before candidate selection",
+        "predicate": "price >= sma20, boundary inclusive",
+        "missing_field_policy": "reject (fail closed)"
+      },
       "result_limit": 10,
       "sort": [
         "turnover_desc",
@@ -159,9 +167,10 @@
       "price",
       "spread_bps",
       "quote_age_seconds",
+      "sma20",
       "digest"
     ],
-    "pilot_behavior": "Run before strategy evaluation; emit no OrderIntent when the selected universe is empty."
+    "pilot_behavior": "Run before strategy evaluation; emit no OrderIntent when the selected universe is empty. Shortlist is the pre-gate turnover top 25; candidates are the top 10 momentum-gate survivors."
   },
   "local_implementation": {
     "package": "moomoo_pilot",
@@ -313,7 +322,13 @@
     "runner_agent": {
       "id": "agent_00x2l4gun44qojejuieg",
       "name": "Moomoo paper cycle runner",
-      "version": 8
+      "version": 10
+    },
+    "order_lifecycle": {
+      "policy_doc": "docs/team/order-lifecycle.md",
+      "mechanism": "modify-in-place via sim_trade_modify_order; cancel-and-replace prohibited",
+      "trigger": "SUBMITTED, age >= 10 minutes, limit deviates from anchor by > 0.5%",
+      "budget_semantics": "re-prices do not consume the 3-order per-run budget"
     },
     "schedule": {
       "cron": "0/10 13-20 * * 1-5",

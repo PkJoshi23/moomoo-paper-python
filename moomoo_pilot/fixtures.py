@@ -12,16 +12,18 @@ Fixtures live beside this module in ``moomoo_pilot/fixtures/`` as JSON objects::
           "price": 190.2,
           "one_day_dollar_turnover": 8500000000.0,
           "spread_bps": 1.5,
-          "quote_age_seconds": 10.0
+          "quote_age_seconds": 10.0,
+          "sma20": 175.0
         }
       ]
     }
 
 The shape mirrors a normalized moomoo ``quote_market_snapshot`` /
 ``quote_stock_screen`` / ``quote_stock_basicinfo`` / ``quote_market_state``
-row set that has already been flattened into the :class:`Quote` contract. Every
-row is validated by :class:`moomoo_pilot.types.Quote`. Nothing here performs I/O
-beyond reading a local JSON file; there is no network, MCP, time, or randomness.
+row set that has already been flattened into the :class:`Quote` contract, with
+the coordinator-computed 20-day SMA attached. Every row is validated by
+:class:`moomoo_pilot.types.Quote`. Nothing here performs I/O beyond reading a
+local JSON file; there is no network, MCP, time, or randomness.
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ _REQUIRED_FIELDS = (
     "one_day_dollar_turnover",
     "spread_bps",
     "quote_age_seconds",
+    "sma20",
 )
 
 
@@ -89,6 +92,7 @@ def _quote_from_row(row: object) -> Quote:
         ),
         spread_bps=_require_number(field("spread_bps"), "spread_bps"),
         quote_age_seconds=_require_number(field("quote_age_seconds"), "quote_age_seconds"),
+        sma20=_require_number(field("sma20"), "sma20"),
     )
 
 

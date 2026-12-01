@@ -56,6 +56,14 @@ def evaluate(
                 strategy_id=strategy_id,
                 universe_digest=selection.digest,
                 paper_only=True,
+                metrics={
+                    "turnover_rank": index + 1,
+                    "one_day_dollar_turnover": quote.one_day_dollar_turnover,
+                    "spread_bps": quote.spread_bps,
+                    "quote_age_seconds": quote.quote_age_seconds,
+                    "price": quote.price,
+                    "notional_usd": notional_usd,
+                },
             )
         )
     return intents

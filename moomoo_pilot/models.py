@@ -8,7 +8,7 @@ in :mod:`moomoo_pilot.broker` refuses to execute intents.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 
@@ -44,6 +44,7 @@ class OrderIntent:
     strategy_id: str = ""
     universe_digest: str = ""
     paper_only: bool = True
+    metrics: dict[str, float | str | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.symbol or not self.symbol.isupper():
@@ -54,6 +55,13 @@ class OrderIntent:
             raise ValueError("quantity must be > 0")
         if self.paper_only is not True:
             raise ValueError("paper_only must be True; live trading is prohibited")
+        if not isinstance(self.metrics, dict) or any(
+            not isinstance(key, str)
+            or isinstance(value, bool)
+            or (value is not None and not isinstance(value, (int, float, str)))
+            for key, value in self.metrics.items()
+        ):
+            raise ValueError("metrics must map string keys to number, string, or null values")
         if self.order_type is OrderType.LIMIT:
             if self.limit_price is None:
                 raise ValueError("LIMIT orders require a limit_price")
@@ -74,4 +82,5 @@ class OrderIntent:
             "strategy_id": self.strategy_id,
             "universe_digest": self.universe_digest,
             "paper_only": self.paper_only,
+            "metrics": dict(self.metrics),
         }

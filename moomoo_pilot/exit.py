@@ -83,12 +83,15 @@ def evaluate_exits(
         pnl_pct = (quote.price - position.average_cost) / position.average_cost * 100.0
         if pnl_pct <= -stop_loss_pct:
             bucket = stops
+            trigger = "stop_loss"
             reason = f"stop_loss pnl={pnl_pct:.2f}%"
         elif pnl_pct >= take_profit_pct:
             bucket = takes
+            trigger = "take_profit"
             reason = f"take_profit pnl={pnl_pct:.2f}%"
         else:
             continue
+        limit = _limit_price(quote, max_slippage_pct)
         bucket.append(
             (
                 pnl_pct,
@@ -97,9 +100,19 @@ def evaluate_exits(
                     side=Side.SELL,
                     quantity=position.quantity,
                     order_type=OrderType.LIMIT,
-                    limit_price=_limit_price(quote, max_slippage_pct),
+                    limit_price=limit,
                     reason=reason,
                     strategy_id=strategy_id,
+                    metrics={
+                        "trigger": trigger,
+                        "pnl_pct": round(pnl_pct, 4),
+                        "average_cost": position.average_cost,
+                        "last_price": quote.price,
+                        "anchor": "bid" if quote.bid is not None else "last",
+                        "distance_below_last_pct": round(
+                            (quote.price - limit) / quote.price * 100.0, 4
+                        ),
+                    },
                 ),
             )
         )

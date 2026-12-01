@@ -87,6 +87,32 @@ def test_to_dict_json_round_trip() -> None:
     assert json.loads(json.dumps(as_dict)) == as_dict
 
 
+def test_metrics_default_empty_and_serialized() -> None:
+    intent = make_intent(OrderType.MARKET)
+    assert intent.metrics == {}
+    assert intent.to_dict()["metrics"] == {}
+
+
+def test_metrics_round_trip() -> None:
+    intent = make_intent(
+        OrderType.LIMIT,
+        limit_price=101.5,
+        metrics={"trigger": "stop_loss", "pnl_pct": -5.0, "note": None},
+    )
+    as_dict = intent.to_dict()
+    assert as_dict["metrics"] == {"trigger": "stop_loss", "pnl_pct": -5.0, "note": None}
+    assert json.loads(json.dumps(as_dict))["metrics"] == as_dict["metrics"]
+
+
+@pytest.mark.parametrize(
+    "metrics",
+    [["not", "a", "dict"], {1: "bad key"}, {"bad value": object()}, {"bad bool": True}],
+)
+def test_invalid_metrics_raise(metrics: object) -> None:
+    with pytest.raises(ValueError):
+        make_intent(OrderType.MARKET, metrics=metrics)  # type: ignore[arg-type]
+
+
 def test_quote_valid() -> None:
     quote = make_quote()
     assert quote.symbol == "AAPL"
@@ -96,6 +122,22 @@ def test_quote_valid() -> None:
 def test_quote_rejects_non_finite_price(bad_price: float) -> None:
     with pytest.raises(ValueError):
         make_quote(price=bad_price)
+
+
+@pytest.mark.parametrize("bad_sma20", [float("nan"), float("inf"), 0.0, -1.0])
+def test_quote_rejects_invalid_sma20(bad_sma20: float) -> None:
+    with pytest.raises(ValueError):
+        Quote(
+            symbol="AAPL",
+            security_type="STOCK",
+            is_us_regular_session=True,
+            suspended=False,
+            price=100.0,
+            one_day_dollar_turnover=1e9,
+            spread_bps=3.0,
+            quote_age_seconds=5.0,
+            sma20=bad_sma20,
+        )
 
 
 def test_quote_rejects_lowercase_symbol() -> None:

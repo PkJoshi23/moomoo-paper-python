@@ -18,8 +18,13 @@ Eligibility (every predicate must hold; filters are never relaxed):
 Ordering is turnover descending with a symbol-ascending tie-break, applied with
 a single ``sorted(key=(-turnover, symbol))`` so ties are stable and
 deterministic. The shortlist is the leading ``UNIVERSE_TOP_N_TURNOVER`` (25)
-quotes; candidates are the leading ``UNIVERSE_MAX_CANDIDATES`` (10) of the
-shortlist. Fewer quotes are returned when fewer pass; the list is never padded.
+eligible quotes.
+
+A momentum gate then filters the shortlist: a quote survives only when
+``sma20`` is present and ``price >= sma20`` (boundary inclusive). A missing
+``sma20`` rejects the quote — the gate fails closed. Candidates are the
+leading ``UNIVERSE_MAX_CANDIDATES`` (10) of the gated shortlist; fewer are
+returned when fewer survive, and the list is never padded.
 """
 
 from __future__ import annotations
@@ -43,7 +48,8 @@ class UniverseSelectorV1:
             key=lambda quote: (-quote.one_day_dollar_turnover, quote.symbol),
         )
         shortlist = ranked[: config.UNIVERSE_TOP_N_TURNOVER]
-        candidates = shortlist[: config.UNIVERSE_MAX_CANDIDATES]
+        gated = [quote for quote in shortlist if self._passes_momentum_gate(quote)]
+        candidates = gated[: config.UNIVERSE_MAX_CANDIDATES]
         return SelectionResult(
             shortlist=tuple(shortlist),
             candidates=tuple(candidates),
@@ -62,3 +68,12 @@ class UniverseSelectorV1:
             and quote.quote_age_seconds >= 0.0
             and quote.quote_age_seconds <= config.UNIVERSE_MAX_QUOTE_AGE_SECONDS
         )
+
+    @staticmethod
+    def _passes_momentum_gate(quote: Quote) -> bool:
+        """Return True only when the quote trends above its 20-day SMA.
+
+        A missing ``sma20`` fails closed: without trend data the quote is
+        rejected, never promoted.
+        """
+        return quote.sma20 is not None and quote.price >= quote.sma20

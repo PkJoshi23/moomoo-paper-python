@@ -47,6 +47,14 @@ def test_sizing_limit_price_and_metadata() -> None:
     assert intent.strategy_id == "turnover_top_v1"
     assert intent.paper_only is True
     assert intent.reason.startswith("rank 1 turnover=")
+    assert intent.metrics == {
+        "turnover_rank": 1,
+        "one_day_dollar_turnover": 1e9,
+        "spread_bps": 2.0,
+        "quote_age_seconds": 5.0,
+        "price": 120.5,
+        "notional_usd": 1000.0,
+    }
 
 
 def test_quantity_clamps_high_for_cheap_price() -> None:

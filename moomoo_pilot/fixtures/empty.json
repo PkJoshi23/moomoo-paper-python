@@ -1,11 +1,11 @@
 {
   "quotes": [
-    {"symbol": "AFTR", "security_type": "STOCK", "is_us_regular_session": false, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 9000000000.0, "spread_bps": 1.0, "quote_age_seconds": 2.0},
-    {"symbol": "ETF1", "security_type": "ETF", "is_us_regular_session": true, "suspended": false, "price": 100.0, "one_day_dollar_turnover": 8000000000.0, "spread_bps": 1.0, "quote_age_seconds": 2.0},
-    {"symbol": "SUSP", "security_type": "STOCK", "is_us_regular_session": true, "suspended": true, "price": 50.0, "one_day_dollar_turnover": 7000000000.0, "spread_bps": 1.0, "quote_age_seconds": 2.0},
-    {"symbol": "CHEAP", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 4.99, "one_day_dollar_turnover": 6000000000.0, "spread_bps": 1.0, "quote_age_seconds": 2.0},
-    {"symbol": "WIDE", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 5000000000.0, "spread_bps": 11.0, "quote_age_seconds": 2.0},
-    {"symbol": "OLD", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 4000000000.0, "spread_bps": 1.0, "quote_age_seconds": 31.0},
-    {"symbol": "FUTU", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 3000000000.0, "spread_bps": 1.0, "quote_age_seconds": -1.0}
+    {"symbol": "AFTR", "security_type": "STOCK", "is_us_regular_session": false, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 9000000000.0, "spread_bps": 1.0, "quote_age_seconds": 2.0, "sma20": 45.0},
+    {"symbol": "ETF1", "security_type": "ETF", "is_us_regular_session": true, "suspended": false, "price": 100.0, "one_day_dollar_turnover": 8000000000.0, "spread_bps": 1.0, "quote_age_seconds": 2.0, "sma20": 90.0},
+    {"symbol": "SUSP", "security_type": "STOCK", "is_us_regular_session": true, "suspended": true, "price": 50.0, "one_day_dollar_turnover": 7000000000.0, "spread_bps": 1.0, "quote_age_seconds": 2.0, "sma20": 45.0},
+    {"symbol": "CHEAP", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 4.99, "one_day_dollar_turnover": 6000000000.0, "spread_bps": 1.0, "quote_age_seconds": 2.0, "sma20": 4.49},
+    {"symbol": "WIDE", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 5000000000.0, "spread_bps": 11.0, "quote_age_seconds": 2.0, "sma20": 45.0},
+    {"symbol": "OLD", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 4000000000.0, "spread_bps": 1.0, "quote_age_seconds": 31.0, "sma20": 45.0},
+    {"symbol": "FUTU", "security_type": "STOCK", "is_us_regular_session": true, "suspended": false, "price": 50.0, "one_day_dollar_turnover": 3000000000.0, "spread_bps": 1.0, "quote_age_seconds": -1.0, "sma20": 45.0}
   ]
 }

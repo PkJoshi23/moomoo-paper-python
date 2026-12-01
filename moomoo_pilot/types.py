@@ -38,6 +38,7 @@ class Quote:
     spread_bps: float
     quote_age_seconds: float
     bid: float | None = None
+    sma20: float | None = None
 
     def __post_init__(self) -> None:
         if not self.symbol or not self.symbol.isupper():
@@ -50,6 +51,10 @@ class Quote:
             _require_finite("bid", self.bid)
             if self.bid <= 0:
                 raise ValueError("bid must be > 0")
+        if self.sma20 is not None:
+            _require_finite("sma20", self.sma20)
+            if self.sma20 <= 0:
+                raise ValueError("sma20 must be > 0")
 
 
 @dataclass(frozen=True)
