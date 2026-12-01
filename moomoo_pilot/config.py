@@ -27,6 +27,20 @@ EXIT_MAX_SPREAD_BPS = 50.0
 EXIT_MAX_QUOTE_AGE_SECONDS = 30.0
 NO_REBUY_AFTER_SELL_SAME_DAY = True
 
+# Daily-bar indicators. The collector publishes completed sessions into the
+# repository and moomoo_pilot.bars reads them, so these windows are what a cycle can
+# actually compute: a symbol with fewer than BARS_MIN_SESSIONS rows is rejected at
+# parse time rather than scored on a short history.
+BARS_MIN_SESSIONS = 20
+ATR_WINDOW = 14
+RVOL_WINDOW = 20
+OB_LOOKBACK = 30
+OB_IMPULSE_CANDLES = 2
+OB_IMPULSE_VOLUME_MULTIPLE = 1.5
+# A zone only trades while it is recent. Without this bound the scan reaches back
+# through a whole quarter and reports a block price has since broken down through.
+OB_MAX_AGE_SESSIONS = 10
+
 # How long a pulled market state may be reused before the engine asks again.
 # Ticks arrive far faster than this, so one pull covers many decisions; a shorter
 # window would flood the OpenD thread bridge on a busy universe.
