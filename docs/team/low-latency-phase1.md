@@ -1,11 +1,15 @@
 # Phase 1 Spec: Local Event-Driven Paper Runtime (OpenD + Replay Harness)
 
-Status: proposed, not implemented. No code moves until this spec is approved.
-Scope: replace the 10-minute Cloud-Agent execution loop with a local asyncio
-daemon against the Moomoo OpenD gateway (simulated account), with a
-deterministic replay harness and tick-to-trade latency instrumentation.
-The Cloud Agent keeps its current schedule unchanged as a read-only auditor;
-it does not execute in Phase 1.
+Status: implemented for the bus, guards, replay harness, and latency recorder; the
+live OpenD recording slice is still pending.
+Scope: add a local asyncio daemon against the Moomoo OpenD gateway (simulated
+account), with a deterministic replay harness and tick-to-trade latency
+instrumentation.
+The Cloud Agent team keeps its 10-minute schedule and stays the autonomous
+executor, submitting simulated orders without per-trade approval. This daemon is an
+alternative lower-latency path rather than a replacement. Run only one executor
+against account 5829703 at a time, since the per-run order budget is counted per
+process.
 
 ## 1. Latency budget (honest)
 

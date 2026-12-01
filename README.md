@@ -2,7 +2,7 @@
 
 Paper-only US stock trading pilot, event-driven runtime, and monitoring dashboard. Everything runs against Moomoo paper account `5829703` (market `100`). Live trading is prohibited.
 
-Execution lives in one place: the local in-process runtime (`moomoo_pilot.daemon`), which subscribes to a local Moomoo OpenD gateway and submits simulated LIMIT orders only after the risk checks pass inline, synchronously, immediately before each order. The managed Cloud Agent is a **read-only auditor**: it reads account state, positions, and order history to verify behavior and feed the dashboard, and it never submits, modifies, or cancels orders.
+The team trades on its own. A managed Cloud Agent running every 10 weekday minutes reconciles the paper account, applies the entry/exit rules below, and submits simulated LIMIT orders through the Moomoo MCP without stopping for approval. The local event-driven runtime (`moomoo_pilot.daemon`) is the second, lower-latency path for a session attached to a local Moomoo OpenD gateway; its risk gate runs inline, synchronously, immediately before each order. Run one path at a time: the 3-order-per-run budget and the no-same-day-rebuy rule are counted per process, so two concurrent executors can double the intended daily activity.
 
 Live dashboard: https://moomoo-pilot-desk-5blzixdtstz.qoder.website
 
@@ -47,7 +47,7 @@ Guardrails that hold in both modes:
 - Ticks older than 50 ms (silent stream stall), crossed books, and spreads above the gate are ignored.
 - Duplicate pushes cannot refire an order; delayed out-of-order fills cannot resurrect a closed position or double-count a buy.
 - Every session can be recorded to a gzip JSONL log and replayed byte-for-byte deterministically for audit.
-- The Cloud Agent's read-only status is enforced by configuration, not trust: `sim_trade_input_order`, `sim_trade_modify_order`, `sim_trade_cancel_order`, and `sim_trade_max_buy_sell` are disabled per tool on both Moomoo-connected agents, so they never reach the model. The vault binding holds only the MCP credential and grants no tool permissions.
+- Nothing stops on a confirmation prompt: `sim_trade_input_order`, `sim_trade_modify_order`, `sim_trade_cancel_order`, and `sim_trade_max_buy_sell` are enabled with `always_allow` on both Moomoo-connected agents, so a scheduled cycle acts and reports instead of asking. What is blocked is the live path, and it is blocked by configuration rather than trust. Every `trading_order_*`, `account_*`, and `crypto_account_*` tool is disabled per tool on both agents, which removes it from model discovery and denies the call. A vault holds only the MCP credential and grants no tool permissions; enforcement lives in each Agent's `mcp_toolset` configs.
 
 ## Trading rules
 
