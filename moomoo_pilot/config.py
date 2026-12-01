@@ -27,6 +27,12 @@ EXIT_MAX_SPREAD_BPS = 50.0
 EXIT_MAX_QUOTE_AGE_SECONDS = 30.0
 NO_REBUY_AFTER_SELL_SAME_DAY = True
 
+# Observed 2026-11-30 from the live feed: US regular trading hours report
+# AFTERNOON (14:47Z and 20:50Z), pre-market reports PRE_MARKET_BEGIN, and the
+# period after the close reports AFTER_HOURS_END. The literal string TRADING is
+# never emitted for US, so any guard written against it blocks every order.
+US_REGULAR_SESSION_STATES = frozenset({"AFTERNOON"})
+
 PAPER_ACCOUNT_ID = "5829703"
 PAPER_MARKET_ID = 100
 

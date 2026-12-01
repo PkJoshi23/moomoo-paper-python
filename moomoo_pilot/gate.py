@@ -1,0 +1,284 @@
+"""Invokable risk gate: a JSON snapshot in, an ordered verdict out.
+
+The numeric caps live in :mod:`moomoo_pilot.risk`, which a caller outside this
+process cannot reach. This module exposes the same checks as a command so an
+unattended run decides with code instead of prose.
+
+Exit intents are evaluated before any capacity test and never consume the
+position cap, because that cap gates new risk and must not block de-risking. A
+full book therefore still produces SELL intents, and an over-cap book cannot be
+used as a reason to skip the exit pass.
+
+Exit codes: ``0`` means the verdict approved at least one intent, ``1`` means it
+approved none, and ``2`` means the snapshot was unusable. Nothing may be
+submitted on a non-zero code, so a shell ``&&`` chain cannot place an order the
+gate did not approve.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, cast
+
+from moomoo_pilot import config
+from moomoo_pilot.exit import evaluate_exits
+from moomoo_pilot.models import OrderIntent, OrderType, Side
+from moomoo_pilot.risk import AccountSnapshot, evaluate_order
+from moomoo_pilot.types import Position, Quote
+
+SCHEMA_VERSION = 1
+
+__all__ = ["GateError", "SCHEMA_VERSION", "is_regular_session", "main", "run_gate"]
+
+
+class GateError(ValueError):
+    """Raised when the snapshot cannot be used; the gate fails closed."""
+
+
+def is_regular_session(state: object) -> bool:
+    """Return True only for a market-state string listed as US regular hours."""
+    return isinstance(state, str) and state in config.US_REGULAR_SESSION_STATES
+
+
+def _object(value: object, name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise GateError(f"{name} must be a JSON object")
+    return cast("dict[str, Any]", value)
+
+
+def _array(value: object, name: str) -> list[Any]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise GateError(f"{name} must be a JSON array")
+    return value
+
+
+def _field(row: dict[str, Any], key: str, name: str) -> Any:
+    if key not in row:
+        raise GateError(f"{name} is missing '{key}'")
+    return row[key]
+
+
+def _integer(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise GateError(f"{name} must be an integer")
+    return value
+
+
+def _number(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise GateError(f"{name} must be a number")
+    return float(value)
+
+
+def parse_positions(rows: object) -> tuple[Position, ...]:
+    """Build validated positions from the snapshot's ``positions`` array."""
+    parsed: list[Position] = []
+    for index, raw in enumerate(_array(rows, "positions")):
+        name = f"positions[{index}]"
+        row = _object(raw, name)
+        try:
+            parsed.append(
+                Position(
+                    symbol=str(_field(row, "symbol", name)),
+                    quantity=_integer(_field(row, "quantity", name), f"{name} quantity"),
+                    average_cost=_number(_field(row, "average_cost", name), f"{name} cost"),
+                    last_price=_number(_field(row, "last_price", name), f"{name} last price"),
+                )
+            )
+        except ValueError as exc:
+            raise GateError(f"{name}: {exc}") from exc
+    return tuple(parsed)
+
+
+def parse_quotes(rows: object) -> tuple[Quote, ...]:
+    """Build exit-eligibility quotes from the snapshot's ``quotes`` array.
+
+    Each row carries either ``market_state`` from the feed or an already
+    resolved ``is_us_regular_session``; a row with neither fails closed.
+    """
+    parsed: list[Quote] = []
+    for index, raw in enumerate(_array(rows, "quotes")):
+        name = f"quotes[{index}]"
+        row = _object(raw, name)
+        session = row.get("is_us_regular_session")
+        if session is None:
+            session = is_regular_session(_field(row, "market_state", name))
+        elif not isinstance(session, bool):
+            raise GateError(f"{name} is_us_regular_session must be a boolean")
+        bid = row.get("bid")
+        try:
+            parsed.append(
+                Quote(
+                    symbol=str(_field(row, "symbol", name)),
+                    security_type=str(row.get("security_type", config.ALLOWED_SECURITY_TYPE)),
+                    is_us_regular_session=session,
+                    suspended=bool(_field(row, "suspended", name)),
+                    price=_number(_field(row, "price", name), f"{name} price"),
+                    one_day_dollar_turnover=_number(
+                        row.get("one_day_dollar_turnover", 0.0), f"{name} turnover"
+                    ),
+                    spread_bps=_number(_field(row, "spread_bps", name), f"{name} spread_bps"),
+                    quote_age_seconds=_number(
+                        _field(row, "quote_age_seconds", name), f"{name} quote_age_seconds"
+                    ),
+                    bid=None if bid is None else _number(bid, f"{name} bid"),
+                )
+            )
+        except ValueError as exc:
+            raise GateError(f"{name}: {exc}") from exc
+    return tuple(parsed)
+
+
+def parse_intent(row: object, name: str) -> OrderIntent:
+    """Build a candidate intent from one entry of the ``intents`` array."""
+    data = _object(row, name)
+    limit_price = data.get("limit_price")
+    try:
+        return OrderIntent(
+            symbol=str(_field(data, "symbol", name)),
+            side=Side(str(_field(data, "side", name)).upper()),
+            quantity=_integer(_field(data, "quantity", name), f"{name} quantity"),
+            order_type=OrderType(str(_field(data, "order_type", name)).upper()),
+            limit_price=None if limit_price is None else _number(limit_price, f"{name} price"),
+            reason=str(data.get("reason", "")),
+            strategy_id=str(data.get("strategy_id", "")),
+        )
+    except ValueError as exc:
+        raise GateError(f"{name}: {exc}") from exc
+
+
+def _reprice(
+    positions: Sequence[Position],
+    quotes: Sequence[Quote],
+) -> tuple[Position, ...]:
+    """Point each position's reference price at the quote that triggers it.
+
+    :func:`moomoo_pilot.exit.evaluate_exits` anchors the sell limit to the quote
+    price and :func:`moomoo_pilot.risk._evaluate_sell` bands it against
+    ``position.last_price``. If those two disagree the exit is rejected as out of
+    band, which reproduces the skip this gate exists to prevent.
+    """
+    price_by_symbol = {quote.symbol: quote.price for quote in quotes}
+    return tuple(
+        replace(position, last_price=price_by_symbol[position.symbol])
+        if position.symbol in price_by_symbol
+        else position
+        for position in positions
+    )
+
+
+def run_gate(request: object) -> dict[str, object]:
+    """Apply the deterministic caps to a snapshot and return the verdict."""
+    payload = _object(request, "request")
+    account_row = _object(_field(payload, "account", "request"), "account")
+    quote_rows = payload.get("quotes")
+    exits_evaluated = quote_rows is not None
+    quotes = parse_quotes(quote_rows)
+    positions = _reprice(parse_positions(payload.get("positions")), quotes)
+    try:
+        account = AccountSnapshot(
+            account_id=str(_field(account_row, "account_id", "account")),
+            market_id=_integer(_field(account_row, "market_id", "account"), "account market_id"),
+            total_assets=_number(_field(account_row, "total_assets", "account"), "total_assets"),
+            positions=positions,
+        )
+    except ValueError as exc:
+        raise GateError(f"account: {exc}") from exc
+
+    submitted = tuple(str(item) for item in _array(payload.get("submitted_today"), "submitted"))
+    sold = tuple(str(item) for item in _array(payload.get("sold_today"), "sold"))
+    budget = _integer(payload.get("orders_this_run", 0), "orders_this_run")
+
+    candidates: list[tuple[str, OrderIntent]] = []
+    if exits_evaluated:
+        exits = evaluate_exits(account.positions, quotes)
+        candidates.extend(("exit", intent) for intent in exits)
+    for index, raw in enumerate(_array(payload.get("intents"), "intents")):
+        candidates.append(("supplied", parse_intent(raw, f"intents[{index}]")))
+
+    approved: list[dict[str, object]] = []
+    rejected: list[dict[str, object]] = []
+    decided: set[tuple[str, Side]] = set()
+    for source, intent in candidates:
+        pair = (intent.symbol, intent.side)
+        detail = {
+            "source": source,
+            "symbol": intent.symbol,
+            "side": intent.side.value,
+            "quantity": intent.quantity,
+            "limit_price": intent.limit_price,
+        }
+        if pair in decided:
+            rejected.append({**detail, "reason": "duplicate symbol and side in this run"})
+            continue
+        decision = evaluate_order(intent, account, submitted, sold, budget)
+        if decision.allowed:
+            decided.add(pair)
+            budget += 1
+            approved.append(intent.to_dict())
+        else:
+            rejected.append({**detail, "reason": decision.reason})
+
+    return {
+        "schema": SCHEMA_VERSION,
+        "exits_evaluated": exits_evaluated,
+        "positions_held": len(account.positions),
+        "position_cap": config.MAX_CONCURRENT_POSITIONS,
+        "max_orders_per_run": config.MAX_TOTAL_ORDERS_PER_RUN,
+        "orders_this_run": budget,
+        "any_approved": bool(approved),
+        "approved": approved,
+        "rejected": rejected,
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Read a snapshot, print the verdict, and return the gate's exit code."""
+    parser = argparse.ArgumentParser(
+        prog="moomoo_pilot.gate",
+        description="Decide paper-order intents against the deterministic caps.",
+    )
+    parser.add_argument(
+        "--input",
+        default="-",
+        help="Path to the snapshot JSON, or '-' to read stdin (default).",
+    )
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="Write the verdict to this path; omit to print to stdout.",
+    )
+    args = parser.parse_args(argv)
+
+    verdict: dict[str, object]
+    try:
+        text = sys.stdin.read() if args.input == "-" else Path(args.input).read_text("utf-8")
+        verdict = run_gate(json.loads(text))
+        code = 0 if verdict["any_approved"] is True else 1
+    except (OSError, ValueError, GateError) as exc:
+        verdict = {
+            "schema": SCHEMA_VERSION,
+            "any_approved": False,
+            "approved": [],
+            "rejected": [],
+            "error": str(exc),
+        }
+        code = 2
+
+    rendered = json.dumps(verdict, sort_keys=True, indent=2) + "\n"
+    if args.output:
+        Path(args.output).write_text(rendered, encoding="utf-8")
+    else:
+        print(rendered, end="")
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
