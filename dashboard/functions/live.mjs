@@ -203,6 +203,12 @@ function assembleCloud(runs) {
   return { snapshot, journal };
 }
 
+/** Newest payload wins the account view; a missing or unparsable as_of ranks last. */
+function rankAsOf(value) {
+  const parsed = Date.parse(asString(asObject(value)?.as_of));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 export async function loadLiveData() {
   const [base, scan] = await Promise.all([loadStorageBase(), loadCloudRuns()]);
   const { runs, stats } = scan;
@@ -212,6 +218,11 @@ export async function loadLiveData() {
     return { fetched_at, source: 'storage', cloud: stats, ...base };
   }
   const cloud = assembleCloud(runs);
+  const storageWins = Boolean(base) && rankAsOf(base.snapshot) > rankAsOf(cloud.snapshot);
+  const snapshot = {
+    ...(storageWins ? base.snapshot : cloud.snapshot),
+    latest_run: cloud.snapshot.latest_run,
+  };
   const journal = base
     ? {
         ...base.journal,
@@ -223,8 +234,13 @@ export async function loadLiveData() {
   return {
     fetched_at,
     source: base ? 'cloud+storage' : 'cloud',
-    cloud: { ...stats, block_as_of: asString(cloud.snapshot.as_of) },
-    snapshot: cloud.snapshot,
+    cloud: {
+      ...stats,
+      block_as_of: asString(cloud.snapshot.as_of),
+      snapshot_as_of: asString(snapshot.as_of),
+      snapshot_from: storageWins ? 'storage' : 'cloud',
+    },
+    snapshot,
     journal,
   };
 }
