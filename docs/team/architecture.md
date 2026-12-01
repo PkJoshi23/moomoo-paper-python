@@ -9,7 +9,7 @@ flowchart TB
   OPERATOR(("Operator"))
 
   subgraph CLOUD["Cloud executor — the production path"]
-    RUNNER(["Paper-cycle runner<br/>agent_00x2l4gun44qojejuieg v22<br/>Deployment dep_00x187lrtpblsx9uhq0o<br/>0/10 13-20 * * 1-5 UTC<br/>config only, not a repo file"])
+    RUNNER(["Paper-cycle runner<br/>agent_00x2l4gun44qojejuieg v23<br/>Deployment dep_00x187lrtpblsx9uhq0o<br/>0/10 13-20 * * 1-5 UTC<br/>config only, not a repo file"])
   end
 
   subgraph DECIDE["Pilot decisions — broker-agnostic, stdlib only"]
