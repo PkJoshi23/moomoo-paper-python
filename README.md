@@ -55,9 +55,10 @@ Guardrails that hold in both modes:
 - Rank normalized quotes by one-day dollar turnover.
 - Keep US regular-session stocks priced at least `$5`, spread at most `10 bps`, quote age at most `30 seconds`, and not suspended.
 - Shortlist 25 names; consider at most 10; submit at most 3 BUY LIMIT orders per run.
-- Size whole shares up to `$1,000` per order, capped at 100 shares.
+- Size whole shares up to `$1,000` per order, clamped to between 1 and 100 shares. A name quoted above `$1,000` cannot fit one share inside the notional cap, so it is rejected rather than rounded down.
 - Maximum 10 concurrent positions; total assets must stay at or above `$999,500` before a buy.
 - No duplicate symbol/share class and no same-day rebuy after a sell.
+- `moomoo_pilot.gate` (snapshot schema 2) derives these entries from the snapshot's own quote rows. A BUY intent supplied by the model is rejected whenever the quotes array is present, and `verdict.universe_candidates` reports what the selector actually promoted.
 
 **Exit**
 - Sell the full position when return reaches `-5%` (stop-loss) or `+10%` (take-profit).

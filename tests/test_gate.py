@@ -9,7 +9,7 @@ from typing import Any, cast
 import pytest
 
 from moomoo_pilot import config
-from moomoo_pilot.gate import GateError, main, run_gate
+from moomoo_pilot.gate import SUPPLIED_BUY_REASON, GateError, main, run_gate
 
 TEN_SYMBOLS = (
     "MSFT",
@@ -72,6 +72,27 @@ def buy_row(symbol: str = "AMD", **overrides: Any) -> dict[str, Any]:
     return values
 
 
+def entry_quote(symbol: str, turnover: float, **overrides: Any) -> dict[str, Any]:
+    """A quote that survives every selector predicate, for entry-pass tests.
+
+    The defaults are deliberate: 8 bps spread, 1 s age, a $5+ price and an
+    ``sma20`` below it, so the momentum gate promotes it.
+    """
+    values: dict[str, Any] = {
+        "symbol": symbol,
+        "market_state": "AFTERNOON",
+        "suspended": False,
+        "price": 120.0,
+        "bid": 119.9,
+        "spread_bps": 8.0,
+        "quote_age_seconds": 1.0,
+        "one_day_dollar_turnover": turnover,
+        "sma20": 110.0,
+    }
+    values.update(overrides)
+    return values
+
+
 def request(**overrides: Any) -> dict[str, Any]:
     values: dict[str, Any] = {"account": account_row()}
     values.update(overrides)
@@ -100,7 +121,33 @@ def test_exits_are_not_skipped_when_over_the_position_cap() -> None:
     assert verdict["position_cap"] == config.MAX_CONCURRENT_POSITIONS
     assert [intent["symbol"] for intent in verdict["approved"]] == ["AMD"]
     assert verdict["approved"][0]["strategy_id"] == "exit_stop_take_v1"
-    assert verdict["rejected"][0]["reason"] == "maximum concurrent positions reached"
+    assert verdict["rejected"][0]["reason"] == SUPPLIED_BUY_REASON
+
+
+def test_the_caps_apply_to_a_derived_entry_and_a_supplied_buy_is_rejected() -> None:
+    """Screening moved into the gate, so the position cap now guards real entries."""
+    verdict = run_gate(
+        request(
+            positions=[position_row(symbol=s) for s in TEN_SYMBOLS],
+            quotes=[entry_quote("AMD", 9e9)],
+            intents=[buy_row(symbol="PLTR")],
+        )
+    )
+    assert verdict["universe_candidates"] == ["AMD"]
+    assert verdict["approved"] == []
+    reasons = {row["symbol"]: row["reason"] for row in verdict["rejected"]}
+    assert reasons["AMD"] == "maximum concurrent positions reached"
+    assert reasons["PLTR"] == SUPPLIED_BUY_REASON
+
+
+def test_a_clean_snapshot_derives_a_sized_entry_from_its_quotes() -> None:
+    verdict = run_gate(request(quotes=[entry_quote("NVDA", 9e9)]))
+    (intent,) = verdict["approved"]
+    assert intent["side"] == "BUY"
+    assert intent["quantity"] == 8  # 1000 // 120, not a number the model chose
+    assert intent["strategy_id"] == "turnover_top_v1"
+    assert verdict["universe_candidates"] == ["NVDA"]
+    assert verdict["universe_digest"]
 
 
 def test_full_book_blocks_a_new_position() -> None:
@@ -125,14 +172,46 @@ def test_run_budget_is_shared_between_exits_and_entries() -> None:
     verdict = run_gate(
         request(
             positions=[position_row(symbol="AAPL"), position_row(symbol="MSFT")],
-            quotes=[quote_row(symbol="AAPL"), quote_row(symbol="MSFT")],
-            intents=[buy_row(symbol="AMD")],
+            quotes=[
+                quote_row(symbol="AAPL"),
+                quote_row(symbol="MSFT"),
+                entry_quote("NVDA", 9e9),
+            ],
             orders_this_run=1,
         )
     )
     assert [intent["side"] for intent in verdict["approved"]] == ["SELL", "SELL"]
     assert verdict["orders_this_run"] == config.MAX_TOTAL_ORDERS_PER_RUN
-    assert verdict["rejected"][0]["symbol"] == "AMD"
+    assert verdict["rejected"][0]["symbol"] == "NVDA"
+    assert verdict["rejected"][0]["reason"] == "per-run order limit reached"
+
+
+def test_a_quote_without_sma20_can_never_become_an_entry() -> None:
+    """The momentum gate fails closed, so a snapshot missing the trend buys nothing."""
+    verdict = run_gate(request(quotes=[entry_quote("NVDA", 9e9, sma20=None)]))
+    assert verdict["universe_candidates"] == []
+    assert verdict["approved"] == []
+
+
+def test_a_quote_below_its_sma20_is_not_promoted() -> None:
+    verdict = run_gate(request(quotes=[entry_quote("NVDA", 9e9, sma20=121.0)]))
+    assert verdict["universe_candidates"] == []
+    assert verdict["approved"] == []
+
+
+def test_a_wide_spread_quote_is_not_promoted_even_at_the_top_of_the_book() -> None:
+    """Turnover alone must not buy anything; the spread filter is code now."""
+    verdict = run_gate(request(quotes=[entry_quote("NVDA", 9e9, spread_bps=10.5)]))
+    assert verdict["universe_candidates"] == []
+    assert verdict["approved"] == []
+
+
+def test_a_derived_entry_is_still_checked_against_notional() -> None:
+    """Sizing floors at one share, so a $1,500 name must fail the notional cap."""
+    verdict = run_gate(request(quotes=[entry_quote("BRKB", 9e9, price=1500.0, bid=1499.0)]))
+    assert verdict["universe_candidates"] == ["BRKB"]
+    assert verdict["approved"] == []
+    assert verdict["rejected"][0]["reason"] == "order notional exceeds 1000 USD"
 
 
 def test_missing_quotes_key_skips_the_exit_pass() -> None:
@@ -193,6 +272,8 @@ def test_duplicate_symbol_and_side_in_one_run_is_rejected() -> None:
         {"account": account_row(), "intents": [{"symbol": "AMD", "side": "STOP"}]},
         {"account": account_row(), "positions": [{"symbol": "AAPL"}]},
         {"account": account_row(), "quotes": [{"symbol": "AAPL", "price": 188.0}]},
+        {"account": account_row(), "quotes": [quote_row(sma20="110")]},
+        {"account": account_row(), "quotes": [quote_row(sma20=False)]},
     ],
 )
 def test_unusable_snapshots_raise_the_gate_error(bad: dict[str, Any]) -> None:
@@ -282,7 +363,12 @@ def test_verdict_keys_are_stable() -> None:
         "position_cap",
         "max_orders_per_run",
         "orders_this_run",
+        "universe_candidates",
+        "universe_digest",
         "any_approved",
         "approved",
         "rejected",
     }
+    assert verdict["schema"] == 2
+    assert verdict["universe_candidates"] == []
+    assert verdict["universe_digest"] is None

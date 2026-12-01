@@ -9,6 +9,16 @@ position cap, because that cap gates new risk and must not block de-risking. A
 full book therefore still produces SELL intents, and an over-cap book cannot be
 used as a reason to skip the exit pass.
 
+Entry intents are derived the same way the local engine derives them: the
+snapshot's quote rows pass through :class:`~moomoo_pilot.universe.UniverseSelectorV1`
+and :func:`moomoo_pilot.strategy.evaluate`, so the turnover rank, the price,
+spread and age filters, the sma20 momentum gate, and the whole-share clamp are
+code in both paths rather than arithmetic in a prompt. A supplied BUY is
+rejected while ``quotes`` are present, because honouring it would let a model
+promote an entry the selector rejected. A quote with no ``sma20`` can never
+become an entry: the momentum gate fails closed, so a snapshot that omits the
+field approves no buys instead of guessing.
+
 Exit codes: ``0`` means the verdict approved at least one intent, ``1`` means it
 approved none, and ``2`` means the snapshot was unusable. Nothing may be
 submitted on a non-zero code, so a shell ``&&`` chain cannot place an order the
@@ -29,11 +39,15 @@ from moomoo_pilot import config
 from moomoo_pilot.exit import evaluate_exits
 from moomoo_pilot.models import OrderIntent, OrderType, Side
 from moomoo_pilot.risk import AccountSnapshot, evaluate_order
-from moomoo_pilot.types import Position, Quote
+from moomoo_pilot.strategy import evaluate as evaluate_entries
+from moomoo_pilot.types import Position, Quote, SelectionResult
+from moomoo_pilot.universe import UniverseSelectorV1
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
-__all__ = ["GateError", "SCHEMA_VERSION", "is_regular_session", "main", "run_gate"]
+SUPPLIED_BUY_REASON = "entries are derived from snapshot quotes, so a supplied BUY is not used"
+
+__all__ = ["SCHEMA_VERSION", "GateError", "is_regular_session", "main", "run_gate"]
 
 
 class GateError(ValueError):
@@ -102,6 +116,8 @@ def parse_quotes(rows: object) -> tuple[Quote, ...]:
 
     Each row carries either ``market_state`` from the feed or an already
     resolved ``is_us_regular_session``; a row with neither fails closed.
+    ``sma20`` is optional and drives the momentum gate: a row without it stays
+    eligible for an exit but can never be promoted to an entry.
     """
     parsed: list[Quote] = []
     for index, raw in enumerate(_array(rows, "quotes")):
@@ -113,6 +129,7 @@ def parse_quotes(rows: object) -> tuple[Quote, ...]:
         elif not isinstance(session, bool):
             raise GateError(f"{name} is_us_regular_session must be a boolean")
         bid = row.get("bid")
+        sma_raw = row.get("sma20")
         try:
             parsed.append(
                 Quote(
@@ -129,8 +146,10 @@ def parse_quotes(rows: object) -> tuple[Quote, ...]:
                         _field(row, "quote_age_seconds", name), f"{name} quote_age_seconds"
                     ),
                     bid=None if bid is None else _number(bid, f"{name} bid"),
+                    sma20=None if sma_raw is None else _number(sma_raw, f"{name} sma20"),
                 )
             )
+
         except ValueError as exc:
             raise GateError(f"{name}: {exc}") from exc
     return tuple(parsed)
@@ -174,6 +193,17 @@ def _reprice(
     )
 
 
+def _detail(source: str, intent: OrderIntent) -> dict[str, object]:
+    """Render one candidate the way approved and rejected rows both report it."""
+    return {
+        "source": source,
+        "symbol": intent.symbol,
+        "side": intent.side.value,
+        "quantity": intent.quantity,
+        "limit_price": intent.limit_price,
+    }
+
+
 def run_gate(request: object) -> dict[str, object]:
     """Apply the deterministic caps to a snapshot and return the verdict."""
     payload = _object(request, "request")
@@ -197,26 +227,27 @@ def run_gate(request: object) -> dict[str, object]:
     budget = _integer(payload.get("orders_this_run", 0), "orders_this_run")
 
     candidates: list[tuple[str, OrderIntent]] = []
-    if exits_evaluated:
-        exits = evaluate_exits(account.positions, quotes)
-        candidates.extend(("exit", intent) for intent in exits)
-    for index, raw in enumerate(_array(payload.get("intents"), "intents")):
-        candidates.append(("supplied", parse_intent(raw, f"intents[{index}]")))
-
+    selection: SelectionResult | None = None
     approved: list[dict[str, object]] = []
     rejected: list[dict[str, object]] = []
+    if exits_evaluated:
+        candidates.extend(("exit", intent) for intent in evaluate_exits(account.positions, quotes))
+        selection = UniverseSelectorV1().select(quotes)
+        candidates.extend(("entry", intent) for intent in evaluate_entries(selection))
+    for index, raw in enumerate(_array(payload.get("intents"), "intents")):
+        intent = parse_intent(raw, f"intents[{index}]")
+        if exits_evaluated and intent.side is Side.BUY:
+            rejected.append({**_detail("supplied", intent), "reason": SUPPLIED_BUY_REASON})
+            continue
+        candidates.append(("supplied", intent))
+
     decided: set[tuple[str, Side]] = set()
     for source, intent in candidates:
         pair = (intent.symbol, intent.side)
-        detail = {
-            "source": source,
-            "symbol": intent.symbol,
-            "side": intent.side.value,
-            "quantity": intent.quantity,
-            "limit_price": intent.limit_price,
-        }
         if pair in decided:
-            rejected.append({**detail, "reason": "duplicate symbol and side in this run"})
+            rejected.append(
+                {**_detail(source, intent), "reason": "duplicate symbol and side in this run"}
+            )
             continue
         decision = evaluate_order(intent, account, submitted, sold, budget)
         if decision.allowed:
@@ -224,7 +255,7 @@ def run_gate(request: object) -> dict[str, object]:
             budget += 1
             approved.append(intent.to_dict())
         else:
-            rejected.append({**detail, "reason": decision.reason})
+            rejected.append({**_detail(source, intent), "reason": decision.reason})
 
     return {
         "schema": SCHEMA_VERSION,
@@ -233,6 +264,10 @@ def run_gate(request: object) -> dict[str, object]:
         "position_cap": config.MAX_CONCURRENT_POSITIONS,
         "max_orders_per_run": config.MAX_TOTAL_ORDERS_PER_RUN,
         "orders_this_run": budget,
+        "universe_candidates": (
+            [] if selection is None else [quote.symbol for quote in selection.candidates]
+        ),
+        "universe_digest": None if selection is None else selection.digest,
         "any_approved": bool(approved),
         "approved": approved,
         "rejected": rejected,
