@@ -1,6 +1,8 @@
 # Moomoo Pilot
 
-Paper-only US stock trading pilot and monitoring dashboard. The Python package selects candidates and emits order intents; it never places orders. The managed Cloud Agent submits simulated orders to Moomoo paper account `5829703` (market `100`). Live trading is prohibited.
+Paper-only US stock trading pilot, event-driven runtime, and monitoring dashboard. Everything runs against Moomoo paper account `5829703` (market `100`). Live trading is prohibited.
+
+Execution lives in one place: the local in-process runtime (`moomoo_pilot.daemon`), which subscribes to a local Moomoo OpenD gateway and submits simulated LIMIT orders only after the risk checks pass inline, synchronously, immediately before each order. The managed Cloud Agent is a **read-only auditor**: it reads account state, positions, and order history to verify behavior and feed the dashboard, and it never submits, modifies, or cancels orders.
 
 Live dashboard: https://moomoo-pilot-desk-5blzixdtstz.qoder.website
 
@@ -12,16 +14,39 @@ Requires Python 3.12+.
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e .
+pip install moomoo-api           # only needed for live runtime runs
 ```
 
-Run the deterministic fixture pipeline:
+Run the deterministic fixture pipeline (inspect-only; reads local fixtures and writes JSON intents, never touches a broker):
 
 ```bash
 python -m moomoo_pilot.cli --fixture main --output out.json
 python -m moomoo_pilot.cli --fixture empty
 ```
 
-The CLI is inspect-only. It reads local fixtures and writes JSON intents.
+## Event-driven runtime
+
+Phase 1 spec: `docs/team/low-latency-phase1.md`. The runtime replaces batch CLI polling with persistent OpenD push subscriptions over a bounded in-process asyncio bus. Honest latency budget: Moomoo's retail feed sets a ~100 ms–1 s floor end-to-end; the win is event-driven reactivity, not milliseconds.
+
+Replay a recorded session offline (no broker, no network):
+
+```bash
+python -m moomoo_pilot.daemon replay tests/replays/stop_session.jsonl
+```
+
+Run live against a local OpenD gateway (paper account only, fail-closed):
+
+```bash
+python -m moomoo_pilot.daemon run --universe AAPL,MSFT --minutes 60
+```
+
+Guardrails that hold in both modes:
+
+- Risk checks run inline and synchronously between the decision and the order; there is no queue hop and no configuration can skip them.
+- The engine is pinned to the configured paper account and market and refuses anything else.
+- Ticks older than 50 ms (silent stream stall), crossed books, and spreads above the gate are ignored.
+- Duplicate pushes cannot refire an order; delayed out-of-order fills cannot resurrect a closed position or double-count a buy.
+- Every session can be recorded to a gzip JSONL log and replayed byte-for-byte deterministically for audit.
 
 ## Trading rules
 

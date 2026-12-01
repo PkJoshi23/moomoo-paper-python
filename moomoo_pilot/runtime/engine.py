@@ -212,6 +212,7 @@ class Engine:
         self._ticks: dict[str, Tick] = {}
         self._books: dict[str, OrderBookSnap] = {}
         self._orders: dict[str, OrderUpdate] = {}
+        self._fill_ts: dict[str, int] = {}
         self._orders_this_run = 0
         self._latency = LatencyTracker()
 
@@ -364,6 +365,12 @@ class Engine:
         )
 
     def _on_fill(self, fill: FillEvent) -> None:
+        # Push delivery can duplicate and reorder; applies must stay ordered per
+        # order id or a delayed older fill could resurrect a closed position.
+        last_ts = self._fill_ts.get(fill.order_id)
+        if last_ts is not None and fill.ts_ns < last_ts:
+            return
+        self._fill_ts[fill.order_id] = fill.ts_ns
         filled_qty = int(fill.qty)
         if filled_qty <= 0:
             return

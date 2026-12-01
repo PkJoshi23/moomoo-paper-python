@@ -54,10 +54,14 @@
         "moomoo_pilot/risk.py",
         "moomoo_pilot/fixtures.py",
         "moomoo_pilot/cli.py",
+        "moomoo_pilot/runtime/",
+        "moomoo_pilot/daemon.py",
         "tests/test_config.py",
         "tests/test_models.py",
         "tests/test_broker.py",
         "tests/test_risk.py",
+        "tests/test_runtime_",
+        "tests/replays/",
         ".agent-work/integration/"
       ]
     },
@@ -179,9 +183,10 @@
     "strategy": "moomoo_pilot/strategy.py",
     "selector_tests": "tests/test_universe.py",
     "verified": {
-      "tests_passed": 61,
+      "tests_passed": 170,
       "ruff": "pass",
       "mypy": "pass",
+      "runtime": "moomoo_pilot/runtime + moomoo_pilot/daemon.py; replay fixture tests/replays/stop_session.jsonl",
       "main_universe": [
         "NVDA",
         "AAPL",
@@ -266,7 +271,7 @@
       "quote_market_state"
     ],
     "order_tools_allowed": true,
-    "note": "Bind this Vault when creating each managed Session or Deployment. Only the coordinator has Moomoo MCP access."
+    "note": "Bind this Vault when creating each managed Session or Deployment. Only the coordinator has Moomoo MCP access. Execution lives in the local runtime daemon; the managed Cloud Agent uses this Vault read-only (account_list, cash_info, position_list, history_order_list) and must not call sim_trade_input_order or sim_trade_modify_order."
   },
   "forward_template": {
     "name": "moomoo-paper-trading-pilot",
@@ -316,13 +321,15 @@
     "network_calls_allowed": true,
     "network_owner": "moomoo-coordinator-v4",
     "live_trading_allowed": false,
-    "order_execution": "autonomous sim_trade_input_order through coordinator",
+    "order_execution": "local in-process runtime (moomoo_pilot.daemon run) against the local OpenD gateway; inline synchronous risk gate before every order",
+    "cloud_agent_role": "read-only auditor: may read account state, positions, and order history for verification and dashboard evidence; never submits, modifies, or cancels orders and holds no order-submission tools",
     "session_id": "sess_00x17feyp9qm90v1bv9m",
     "deployment_id": "dep_00x187lrtpblsx9uhq0o",
     "runner_agent": {
       "id": "agent_00x2l4gun44qojejuieg",
       "name": "Moomoo paper cycle runner",
-      "version": 10
+      "version": 12,
+      "role": "read-only auditor: verifies account state, positions, order history, risk-limit compliance, exit-trigger adherence, and stale working-order hygiene via read-only MCP calls; places, modifies, re-prices, and cancels nothing"
     },
     "order_lifecycle": {
       "policy_doc": "docs/team/order-lifecycle.md",

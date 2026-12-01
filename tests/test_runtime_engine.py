@@ -227,6 +227,60 @@ def test_entry_pass_gates_below_sma20_and_respects_budget() -> None:
     assert engine.orders_this_run == 1
 
 
+def test_burst_of_duplicate_ticks_places_single_order() -> None:
+    clock = ReplayClock()
+    sink = RecordingSink()
+    engine = build_engine(clock, sink, positions={"AAPL": aapl_position()})
+    for _ in range(5):
+        advance_tick(engine, clock, sink, last=95.0, bid=94.98, ask=95.02)
+    assert len(sink.placed) == 1
+    assert engine.orders_this_run == 1
+
+
+def test_stale_tick_after_stream_stall_places_nothing() -> None:
+    clock = ReplayClock()
+    sink = RecordingSink()
+    engine = build_engine(clock, sink, positions={"AAPL": aapl_position()})
+    clock.advance_to(1_000_000)  # establish the replay origin before stamping
+    tick = Tick(symbol="AAPL", last=95.0, bid=94.98, ask=95.02, arrive_ns=clock.now_ns())
+    clock.advance_to(61_000_000)  # 60 ms silent stall; gate is 50 ms
+    asyncio.run(engine.handle(tick))
+    assert sink.placed == []
+    # The stall must not order, but mark-to-market still updates the position.
+    assert engine.positions["AAPL"].last_price == 95.0
+
+
+def test_out_of_order_sell_fill_cannot_resurrect_position() -> None:
+    clock = ReplayClock()
+    sink = RecordingSink()
+    engine = build_engine(clock, sink, positions={"AAPL": aapl_position()})
+    full = FillEvent(
+        order_id="o1", symbol="AAPL", side=Side.SELL, qty=7.0, avg_price=94.98, ts_ns=30
+    )
+    asyncio.run(engine.handle(full))
+    assert "AAPL" not in engine.positions
+    delayed = FillEvent(
+        order_id="o1", symbol="AAPL", side=Side.SELL, qty=3.0, avg_price=94.98, ts_ns=10
+    )
+    asyncio.run(engine.handle(delayed))
+    assert "AAPL" not in engine.positions
+
+
+def test_out_of_order_buy_fill_cannot_double_count() -> None:
+    clock = ReplayClock()
+    sink = RecordingSink()
+    engine = build_engine(clock, sink)
+    first = FillEvent(
+        order_id="o9", symbol="AAPL", side=Side.BUY, qty=5.0, avg_price=100.0, ts_ns=20
+    )
+    asyncio.run(engine.handle(first))
+    delayed = FillEvent(
+        order_id="o9", symbol="AAPL", side=Side.BUY, qty=2.0, avg_price=100.0, ts_ns=15
+    )
+    asyncio.run(engine.handle(delayed))
+    assert engine.positions["AAPL"].quantity == 5
+
+
 def test_engine_rejects_wrong_account() -> None:
     clock = ReplayClock()
     sink = RecordingSink()

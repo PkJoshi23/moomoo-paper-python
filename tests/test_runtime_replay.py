@@ -145,6 +145,25 @@ def test_replay_log_reproduces_identical_intents() -> None:
     assert first[2]["quantity"] == 8
 
 
+def test_bursty_duplicate_ticks_replay_to_a_single_intent(tmp_path: Path) -> None:
+    header = ReplayHeader(1, 1, ("AAPL",), "d", "c")
+    recorder = Recorder(tmp_path / "burst.jsonl", header)
+    for _ in range(4):  # OpenD re-sends on burst; the log keeps every copy
+        recorder.record(
+            Tick(symbol="AAPL", last=95.0, bid=94.98, ask=95.02, arrive_ns=10)
+        )
+    recorder.flush()
+
+    bus, clock, sink, engine = _build_replay_engine()
+
+    async def run() -> None:
+        await replay_log(tmp_path / "burst.jsonl", bus, clock, engine)
+
+    asyncio.run(run())
+    assert len(sink.placed) == 1
+    assert sink.placed[0].side.value == "SELL"
+
+
 def test_fill_events_update_engine_state() -> None:
     bus, clock, sink, engine = _build_replay_engine()
 
