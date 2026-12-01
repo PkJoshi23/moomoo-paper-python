@@ -244,17 +244,23 @@
       "mechanism": "Agent tools[type=mcp_toolset].configs[] entries with enabled=false remove the tool from model discovery and deny the call; the toolset default stays always_allow so reads and simulated orders execute without a confirmation prompt.",
       "reference": "https://docs.qoder.com/cloud-agents/permission-policies",
       "applied_to_agents": [
-        "moomoo-coordinator-v4 (v4)",
-        "Moomoo paper cycle runner (v14)"
+        "moomoo-coordinator-v4 (v4): 43 denials, no per-tool config for any sim_trade_*",
+        "Moomoo paper cycle runner (v22): the same 43 denials plus sim_trade_modify_order and sim_trade_cancel_order"
       ],
       "sim_order_tools_enabled": {
         "tools": [
           "sim_trade_input_order",
-          "sim_trade_modify_order",
-          "sim_trade_cancel_order",
           "sim_trade_max_buy_sell"
         ],
         "policy": "No per-tool config, so each inherits the moomoo toolset default always_allow. The user authorized unattended simulated execution and explicitly does not want the team to stop and ask per trade."
+      },
+      "sim_order_tools_disabled": {
+        "tools": [
+          "sim_trade_modify_order",
+          "sim_trade_cancel_order"
+        ],
+        "applies_to": "the runner only (v22, 2026-12-01)",
+        "policy": "Disabled per tool rather than by prompt, because gate.py approves an order creation and has no modify path, so a re-priced limit was the one order argument the code gate never saw. A still-SUBMITTED order is now reported and left alone. The coordinator keeps both reachable; its prompt never asks for a re-price and it is not scheduled."
       },
       "denied_live_tools": [
         "trading_order_place",
@@ -270,7 +276,7 @@
       ],
       "verified_on": "2026-12-01"
     },
-    "live_tool_enforcement": "Platform-level: every live trading_order_* tool, every account_* live-account tool, and every crypto_account_* tool is disabled per tool on both Moomoo-connected agents, so live money cannot be reached even if a prompt is ignored. System prompts forbid the same calls as a second layer. Simulated order tools are deliberately left enabled and always_allow; an earlier pass disabled them and turned the team into a read-only auditor, which was reverted on 2026-12-01. The earlier note claiming the QCA API rejected per-tool deny configuration was wrong; those failures were optimistic-concurrency version conflicts.",
+    "live_tool_enforcement": "Platform-level: every live trading_order_* tool, every account_* live-account tool, and every crypto_account_* tool is disabled per tool on both Moomoo-connected agents, so live money cannot be reached even if a prompt is ignored. System prompts forbid the same calls as a second layer. sim_trade_input_order and sim_trade_max_buy_sell are deliberately left enabled and always_allow; an earlier pass disabled them and turned the team into a read-only auditor, which was reverted on 2026-12-01. sim_trade_modify_order and sim_trade_cancel_order were disabled per tool on the runner the same day. The earlier note claiming the QCA API rejected per-tool deny configuration was wrong; those failures were optimistic-concurrency version conflicts.",
     "child_agents_mcp_enabled": false
   },
   "moomoo_paper_account": {
@@ -296,8 +302,6 @@
       "sim_trade_history_order_list",
       "sim_trade_max_buy_sell",
       "sim_trade_input_order",
-      "sim_trade_modify_order",
-      "sim_trade_cancel_order",
       "quote_stock_screen",
       "quote_market_snapshot",
       "quote_stock_basicinfo",
@@ -356,24 +360,26 @@
     "network_calls_allowed": true,
     "network_owner": "moomoo-coordinator-v4",
     "live_trading_allowed": false,
-    "order_execution": "managed Cloud Agent team on the 10-minute deployment schedule (runner v20, coordinator v4) submits simulated LIMIT orders through the Moomoo MCP without per-trade approval, and only after the deterministic gate approves them. It is the only path that can submit: the local runtime carries no broker adapter, so there is no second executor with an inline risk gate.",
+    "order_execution": "managed Cloud Agent team on the 10-minute deployment schedule (runner v22, coordinator v4) submits simulated LIMIT orders through the Moomoo MCP without per-trade approval, and only after the deterministic gate approves them. It is the only path that can submit: the local runtime carries no broker adapter, so there is no second executor with an inline risk gate.",
     "single_executor_rule": "One executor exists against account 5829703 by construction rather than by convention. The local OpenD daemon was removed on 2026-12-01, with 7c3cb91 the last commit carrying it, so the 3-order-per-run budget, no-same-day-rebuy, and position-cap checks are counted in exactly one process and a cloud cycle can no longer be doubled by a concurrent local run. Restoring the adapter would make the old one-at-a-time rule live again.",
-    "cloud_agent_role": "autonomous executor: reconciles the paper account, applies the entry/exit strategy, and submits or re-prices simulated orders through the Moomoo MCP without asking for approval. Live, live-account, and crypto tools are disabled per tool, so the only reachable order path is simulated.",
+    "cloud_agent_role": "autonomous executor: reconciles the paper account, applies the entry/exit strategy, and submits simulated orders through the Moomoo MCP without asking for approval. Live, live-account, and crypto tools are disabled per tool, so the only reachable order path is simulated, and modify plus cancel are disabled on the runner so a submitted order cannot be moved afterward.",
     "session_id": "sess_00x17feyp9qm90v1bv9m",
     "deployment_id": "dep_00x187lrtpblsx9uhq0o",
     "runner_agent": {
       "id": "agent_00x2l4gun44qojejuieg",
       "name": "Moomoo paper cycle runner",
-      "version": 20,
-      "role": "autonomous paper-cycle executor: reconciles account, cash, positions, and today's orders, then hands raw data to the gate, which derives -5%/+10% full-position exits before any capacity test (a full book never skips the exit pass) and derives entries from the same quote rows (turnover rank, price/spread/age filters, sma20 momentum, whole-share sizing). The runner submits only verdict.approved rows, sends an empty intents array, and never screens, ranks, sizes or prices in prose. It submits up to 3 simulated LIMIT orders per cycle (exits first, <=$1,000 notional per buy, 10-position cap) via sim_trade_input_order, and re-prices stale working orders via sim_trade_modify_order. Never asks for trade approval; live, live-account, and crypto tools stay disabled per tool.",
+      "version": 22,
+      "pinned_by_deployment": "dep_00x187lrtpblsx9uhq0o re-pinned to 22 at 2026-12-01T14:28Z, verified through dep.agent.version before the 14:30Z slot. v21 rewrote the prompt and v22 added the two sim_trade_* denials, because the first update call sent system/description/metadata without the tools array.",
+      "role": "autonomous paper-cycle executor: reconciles account, cash, positions, and today's orders, then hands raw data to the gate, which derives -5%/+10% full-position exits before any capacity test (a full book never skips the exit pass) and derives entries from the same quote rows (turnover rank, price/spread/age filters, sma20 momentum, whole-share sizing). The runner submits only verdict.approved rows, sends an empty intents array, and never screens, ranks, sizes or prices in prose. It submits up to 3 simulated LIMIT orders per cycle (exits first, <=$1,000 notional per buy, 10-position cap) via sim_trade_input_order, and step 5b is report-only: sim_trade_modify_order and sim_trade_cancel_order are disabled per tool, so a working order is never re-priced, cancelled, or chased with a second order. Never asks for trade approval; live, live-account, and crypto tools stay disabled per tool.",
       "version_pin_rule": "The Deployment binds an explicit agent version and update_deployment does not clear that pin when the version field is omitted. A new Agent version therefore does nothing until the Deployment is re-pinned to it; check dep.agent.version after every prompt bump.",
       "shell_access": "From v16 the runner has an agent_toolset_20260401 whose default_config disables and always_denies every built-in tool, with Bash, Read and Write the only three enabled (always_allow). That is arbitrary command execution inside the cloud sandbox, granted on 2026-11-30 on the explicit user instruction to wire the gate into the runner. The prompt scopes Bash to the git clone plus the gate invocation and forbids any other network command or edit to the checked-out source; enforcement of the caps themselves is code, not prose. moomoo MCP tools keep per-tool always_deny for live trading, live accounts, crypto, options, warrants, futures and IPO reads."
     },
     "order_lifecycle": {
       "policy_doc": "docs/team/order-lifecycle.md",
-      "mechanism": "modify-in-place via sim_trade_modify_order; cancel-and-replace prohibited",
-      "trigger": "SUBMITTED, age >= 10 minutes, limit deviates from anchor by > 0.5%",
-      "budget_semantics": "re-prices do not consume the 3-order per-run budget"
+      "mechanism": "submit-only: a still-SUBMITTED order stays exactly as created until it fills, is cancelled by the broker, or the session ends",
+      "enforced_by": "sim_trade_modify_order and sim_trade_cancel_order carry enabled:false on runner v22, so no order argument reaches the broker except through sim_trade_input_order with a row the gate approved",
+      "superseded": "modify-in-place (SUBMITTED, age >= 10 minutes, deviation > 0.5% from the anchor, re-prices outside the 3-order budget) ran 2026-11-30 to 2026-12-01. It was withdrawn because gate.py has no modify path, so a re-priced limit was bounded by prompt text rather than by the code that gates every new order.",
+      "cost": "lower fill probability. A stale BUY limit sits unfilled and submitted_today blocks a replacement for that symbol the rest of the day. Exits are unaffected: each cycle re-derives them from live quotes."
     },
     "exit_evaluation": {
       "ordering": "Exits are evaluated before any capacity test and never count against the 10-position cap.",

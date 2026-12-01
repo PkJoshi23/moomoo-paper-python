@@ -141,8 +141,9 @@ Notes:
 - `place_order` is synchronous, so it runs in a thread via `asyncio.to_thread`;
   the latency tracker stamps `sent_ns` immediately after the call returns.
 - There is no `cancel_order` on the trade context. Per-order cancel goes
-  through `modify_order` with `ModifyOrderOp.CANCEL`, which matches the
-  modify-in-place rule in docs/team/order-lifecycle.md.
+  through `modify_order` with `ModifyOrderOp.CANCEL`, which was the mechanism the
+  modify-in-place rule in docs/team/order-lifecycle.md relied on until that rule
+  was withdrawn on 2026-12-01.
 - `remark` is capped at 64 UTF-8 bytes, which fits `idempotency_key()` exactly
   (sha256 hex). Not wired yet: the engine never stamps the key onto an intent.
 

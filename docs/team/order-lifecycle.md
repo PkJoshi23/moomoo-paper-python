@@ -1,81 +1,82 @@
-# Order Lifecycle: Stale-Order Re-pricing Policy
+# Order Lifecycle: Stale Orders Are Reported, Never Touched
 
 Decision record for how unfilled paper orders are managed across the 10-minute
 run cycle. Applies to the managed Cloud Agent runs against Moomoo paper account
 5829703 (market 100) only. Live trading remains prohibited.
 
-## Problem
+## Current decision: submit-only
 
-Intents are emitted as BUY LIMIT / SELL LIMIT orders once per run. An unfilled
-limit order sits in the book while price moves away, and under the standing
-rules it still occupies its same-day symbol slot — so capital and order slots
-get tied up in unexecuted intents with no recovery path.
+An order that is still `SUBMITTED` stays exactly as it was submitted. It is
+listed in the run report and otherwise left alone until it fills, is cancelled
+by the broker, or the session ends. `sim_trade_modify_order` and
+`sim_trade_cancel_order` are disabled per tool on the runner agent
+(`agent_00x2l4gun44qojejuieg`, v22), so this is enforced in Agent configuration
+rather than by a prompt instruction.
 
-## Decision: modify in place, never cancel-and-replace
+The runner's step 5b still reads today's order history and refreshes each
+working symbol, because the numbers are useful: side, limit, quantity, age, and
+the open remainder after a partial fill. What changed is that nothing downstream
+acts on them.
 
-Re-pricing uses `sim_trade_modify_order` on the existing order ID. Cancel plus
-new order is prohibited: it would mint a second order for the same symbol on
-the same day and make the idempotency key
-(`pt-YYYYMMDD-5829703-SYMBOL-SIDE`) ambiguous about which order is live.
+## Why the re-pricing policy was withdrawn
 
-## Trigger conditions
+The policy below ran from 2026-11-30 to 2026-12-01 and had a structural problem:
+`moomoo_pilot/gate.py` has no modify path. It approves an order *creation* with a
+price band computed from the snapshot the gate actually read, and it never sees a
+`modify_order` call. So every re-priced limit was constrained by prose in the
+runner prompt (a 0.5% deviation floor, a `$1,000` notional test on BUY, a
+`[last × 0.98, last]` band on SELL) rather than by the code that gates every new
+order. That is the same class of hole that let order 3129005 open an 11th
+position against the 10 cap, and it is the reason the exit and entry paths were
+moved into the gate in the first place.
 
-All conditions must hold before a re-price:
+Withdrawing the capability costs fill probability. A BUY limit set 1% under last
+when the market runs away will now sit unfilled until it expires, and the next
+cycle cannot chase it; the symbol is blocked from a fresh order for the rest of
+the day by the same `submitted_today` check that made chasing pointless. Stops
+are unaffected: exit intents are re-derived from live quotes every cycle, and a
+SELL that missed its band simply re-appears at the new band next run.
 
-1. Order status is SUBMITTED (unfilled, still working).
-2. Order age is at least 10 minutes (one full cycle) — never re-price an order
-   in the cycle that created it.
-3. The limit price deviates from the current anchor by more than 0.5%:
-   - BUY: `|limit - last| / last > 0.005`
-   - SELL: `|limit - min(bid, last)| / last > 0.005`
+## What still holds from the earlier policy
 
-The deviation floor prevents churning prices every cycle.
-
-## Re-price targets
-
-- **BUY:** the current last price, but the modify is skipped (never resized)
-  when `quantity × new_limit > $1000`. Skipping leaves the original order
-  working; the symbol is flagged in the run notes.
-- **SELL:** the standard exit band — `round(min(bid, last), 2)`, never above
-  last, floored at `last × 0.98`.
-
-## Invariants
-
-A modify must never:
-
-- change symbol, side, or order type;
-- change quantity;
-- raise a BUY limit more than 0.5% above last in a single modify;
-- move a SELL limit outside the exit band;
-- convert an exit order into anything other than a full-position exit.
-
-A modified order still occupies its same-day symbol slot and keeps its
-original idempotency key. Re-prices do **not** consume the 3-order per-run
-budget because nothing new is submitted. New exit intents are suppressed for
-any symbol that already has an open SELL order, and new buy intents are
-suppressed for any symbol with an open BUY order.
-
-## Partial fills
-
-- **BUY partial fill:** leave the remaining quantity working at its limit; do
-  not submit a second buy for the symbol. The filled portion appears as a
-  position on the next reconciliation and is managed by the exit rules.
-- **SELL partial fill:** before emitting any new exit intent for the symbol,
-  reconcile `held quantity` against `open sell quantity` so the combined
-  exposure never exceeds the full held position.
+- **No cancel-and-replace.** Cancel plus a new order would mint a second order
+  for the same symbol on the same day and make the idempotency key
+  (`pt-YYYYMMDD-5829703-SYMBOL-SIDE`) ambiguous about which order is live.
+  Disabling cancel removes the option rather than relying on the rule.
+- **One open order per symbol per direction per day.** New exit intents are
+  suppressed for a symbol with an open SELL, and new buy intents for a symbol
+  with an open BUY. This now comes only from the gate's `submitted_today` and
+  `sold_today` checks; there is no longer a re-price path that could work around
+  them.
+- **Partial fills.** A BUY that partially fills leaves the remainder working; the
+  filled portion becomes a position on the next reconciliation and the exit rules
+  manage it. A SELL that partially fills is reconciled against the held quantity
+  before any further exit intent for that symbol.
 
 ## Run order
 
-1. Reconcile: read positions and today's order history; classify each open
-   order (working / partially filled / unknown — reconcile unknowns before any
-   new submission).
-2. Exits: evaluate stops/takes; suppress symbols with open SELLs; re-price
-   triggered stale SELLs.
-3. Entries: re-price stale BUYs, then evaluate new buys with the remaining
-   per-run budget and risk limits.
+1. Reconcile: read positions and today's order history; classify each open order
+   working / partially filled / unknown, and reconcile unknowns before any new
+   submission.
+2. Exits: hand every held position and quote to the gate and submit only the SELL
+   rows it approves. Symbols with an open SELL are already suppressed there.
+3. Entries: hand the candidate quotes to the gate and submit only the BUY rows it
+   approves, within the remaining per-run budget.
 
 ## Evidence
 
-Every modify is recorded in the run notes with old limit, new limit, trigger
-reason, and order ID. The collector surfaces these as journal events so the
-dashboard shows re-prices alongside fills.
+The run report carries a WORKING section listing each still-`SUBMITTED` order with
+its side, limit, open quantity, and age, and the same rows reach the hosted panel
+through the `orders` array in the gate snapshot that step 12 emits. Re-prices were
+never a journal event type, so nothing in `dashboard/` needed changing.
+
+## Superseded policy (2026-11-30 to 2026-12-01)
+
+Re-pricing used `sim_trade_modify_order` on the existing order ID when the order
+was `SUBMITTED`, at least 10 minutes old (so never in the cycle that created it),
+and deviating from its anchor by more than 0.5%: `|limit - last| / last` for BUY,
+`|limit - min(bid, last)| / last` for SELL. BUY moved to current last, skipped
+rather than resized when `quantity × new_limit > $1000`. SELL moved to
+`round(min(bid, last), 2)` inside `[last × 0.98, last]`. A modify could not change
+symbol, side, order type, or quantity, and did not consume the 3-order per-run
+budget.

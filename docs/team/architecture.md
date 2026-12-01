@@ -9,7 +9,7 @@ flowchart TB
   OPERATOR(("Operator"))
 
   subgraph CLOUD["Cloud executor — the production path"]
-    RUNNER(["Paper-cycle runner<br/>agent_00x2l4gun44qojejuieg v20<br/>Deployment dep_00x187lrtpblsx9uhq0o<br/>0/10 13-20 * * 1-5 UTC<br/>config only, not a repo file"])
+    RUNNER(["Paper-cycle runner<br/>agent_00x2l4gun44qojejuieg v22<br/>Deployment dep_00x187lrtpblsx9uhq0o<br/>0/10 13-20 * * 1-5 UTC<br/>config only, not a repo file"])
   end
 
   subgraph DECIDE["Pilot decisions — broker-agnostic, stdlib only"]
@@ -133,10 +133,15 @@ so it cannot widen a cap or revive a rejected intent.
 - The panel depends on a run that actually pasted a block. A cycle that halts before the gate
   writes nothing, so pre-market slots leave the panel on Sites Storage until the first
   regular-session run, and v19 and earlier wrote prose only. Nothing scheduled refreshes Storage.
-- Re-pricing skips the gate. `sim_trade_modify_order` is enabled on the runner and
-  `gate.py` has no modify path, so a re-priced limit is constrained by the prompt
-  rather than by code. The same applies to any order the runner touches outside
-  `verdict.approved`: the gate decides, but the MCP tool is still reachable.
+- Re-pricing is gone, but the submit tool is still wider than the gate. `sim_trade_modify_order`
+  and `sim_trade_cancel_order` are now `enabled: false` per tool on the runner, so an order
+  reaching the broker was created by `sim_trade_input_order` and nothing can move it afterward.
+  That closes the case where `gate.py` had no modify path and a re-priced limit was constrained
+  by the prompt rather than by code. It does not close the wider one: `sim_trade_input_order` is
+  still reachable with arguments the gate never approved, and the coordinator
+  (`agent_00x17e7m3n474x9p552c` v4) carries the original 43 denials with no per-tool config for
+  any `sim_trade_*`, so modify and cancel remain available there. Nothing in its prompt asks for
+  a re-price, and it is not on a schedule.
 - Share-class dedupe and the `sma20` value itself are computed by the runner, not by the gate. The
   snapshot has no issuer field and the feed exposes no SMA field. Both can narrow the entry list;
   neither can breach a numeric cap.
