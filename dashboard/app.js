@@ -693,4 +693,4 @@ setInterval(() => {
 }, 15000);
 setInterval(() => {
   if (document.visibilityState === 'visible' && !['localhost', '127.0.0.1'].includes(location.hostname)) refreshDashboard();
-}, 60000);
+}, 20000);

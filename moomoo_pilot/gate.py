@@ -215,6 +215,21 @@ def _detail(source: str, intent: OrderIntent) -> dict[str, object]:
     }
 
 
+def _entry_capacity(account: AccountSnapshot, budget: int) -> int:
+    """How many more BUY rows a later snapshot could still approve.
+
+    Counts only the three account-level tests, in code rather than prose: the
+    position cap, the asset floor, and the per-run budget the sells just consumed.
+    It ignores every per-name screen, so ``0`` means the entry pass cannot approve
+    anything and the caller may skip the selection reads, while ``1`` or more only
+    means an entry remains possible.
+    """
+    if account.total_assets < config.MIN_TOTAL_ASSETS_USD:
+        return 0
+    slots = config.MAX_CONCURRENT_POSITIONS - len(account.positions)
+    return max(0, min(slots, config.MAX_TOTAL_ORDERS_PER_RUN - budget))
+
+
 def run_gate(request: object) -> dict[str, object]:
     """Apply the deterministic caps to a snapshot and return the verdict."""
     payload = _object(request, "request")
@@ -278,6 +293,7 @@ def run_gate(request: object) -> dict[str, object]:
         "position_cap": config.MAX_CONCURRENT_POSITIONS,
         "max_orders_per_run": config.MAX_TOTAL_ORDERS_PER_RUN,
         "orders_this_run": budget,
+        "entry_capacity": _entry_capacity(account, budget),
         "universe_candidates": (
             [] if selection is None else [quote.symbol for quote in selection.candidates]
         ),

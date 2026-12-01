@@ -189,6 +189,28 @@ def test_a_negative_position_row_still_names_the_offending_entry() -> None:
         run_gate(request(positions=[position_row(), position_row(symbol="AMD", quantity=-2)]))
 
 
+def test_entry_capacity_counts_the_cap_the_floor_and_the_budget() -> None:
+    """The runner may skip selection reads only on a number the gate reports."""
+    nine = [position_row(symbol=s) for s in TEN_SYMBOLS[:-1]]
+    ten = [position_row(symbol=s) for s in TEN_SYMBOLS]
+    assert run_gate(request(positions=nine))["entry_capacity"] == 1
+    assert run_gate(request(positions=ten))["entry_capacity"] == 0
+    poor = account_row(total_assets=999_499.0)
+    assert run_gate(request(positions=nine, account=poor))["entry_capacity"] == 0
+    assert run_gate(request(orders_this_run=2))["entry_capacity"] == 1
+    assert run_gate(request(orders_this_run=3))["entry_capacity"] == 0
+
+
+def test_zero_entry_capacity_still_reports_an_exit() -> None:
+    positions = [position_row(symbol=s) for s in TEN_SYMBOLS]
+    positions.append(position_row("AMD", average_cost=200.0, last_price=180.0))
+    verdict = run_gate(
+        request(positions=positions, quotes=[quote_row("AMD", price=180.0, bid=179.9)])
+    )
+    assert verdict["entry_capacity"] == 0
+    assert [intent["symbol"] for intent in verdict["approved"]] == ["AMD"]
+
+
 def test_a_three_order_budget_cannot_turn_nine_positions_into_twelve() -> None:
     """Each approved buy consumes capacity the next candidate is checked against."""
     nine = [position_row(symbol=s) for s in TEN_SYMBOLS[:-1]]
@@ -441,6 +463,7 @@ def test_verdict_keys_are_stable() -> None:
         "position_cap",
         "max_orders_per_run",
         "orders_this_run",
+        "entry_capacity",
         "universe_candidates",
         "universe_digest",
         "any_approved",
@@ -448,5 +471,6 @@ def test_verdict_keys_are_stable() -> None:
         "rejected",
     }
     assert verdict["schema"] == 2
+    assert verdict["entry_capacity"] == 3  # an empty book is budget-bound, not cap-bound
     assert verdict["universe_candidates"] == []
     assert verdict["universe_digest"] is None
