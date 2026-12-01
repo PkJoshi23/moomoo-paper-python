@@ -131,13 +131,16 @@ so it cannot widen a cap or revive a rejected intent.
 
 - The production executor is not in the repository. Runner v20 and its prompt exist only as cloud
   config, so a clone of this repo does not reproduce how orders are actually decided.
-- The live panel now rides on the runner's own transcript: `live.mjs` lists the deployment's recent
+- The live panel rides on the runner's own transcript: `live.mjs` lists the deployment's recent
   sessions through `cloud-agents.mjs`, parses the fenced block out of each final `agent.message`,
   and replaces the snapshot and market sections wholesale from the newest one. Journal rows from
   every readable block are unioned by id, oldest id wins, so a cloud row and a Storage row for the
-  same cycle collapse onto one line. That makes the panel depend on a run that actually pasted a
-  block: v19 and earlier wrote prose only, so until v20 runs the fallback is Sites Storage, and
-  nothing scheduled refreshes Storage.
+  same cycle collapse onto one line. Verified against the published Function on 2026-12-01: one v20
+  block reached the panel with no laptop involved, and the REST event rows carry `content` on the
+  row itself rather than under a `payload` wrapper.
+- The panel depends on a run that actually pasted a block. A cycle that halts before the gate
+  writes nothing, so pre-market slots leave the panel on Sites Storage until the first
+  regular-session run, and v19 and earlier wrote prose only. Nothing scheduled refreshes Storage.
 - Share-class dedupe and the `sma20` value itself are computed by the runner, not by the gate. The
   snapshot has no issuer field and the feed exposes no SMA field. Both can narrow the entry list;
   neither can breach a numeric cap.

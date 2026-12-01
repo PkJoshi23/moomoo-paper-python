@@ -82,9 +82,11 @@ function parseBlock(text) {
   return null;
 }
 
+/** The REST event object carries content on the row itself; a payload wrapper is accepted too. */
 function eventText(event) {
-  const payload = asObject(asObject(event)?.payload);
-  return asArray(payload?.content)
+  const item = asObject(event);
+  const parts = asArray(item?.content).length ? asArray(item.content) : asArray(asObject(item?.payload)?.content);
+  return parts
     .map((part) => asString(asObject(part)?.text))
     .filter(Boolean)
     .join('\n');
@@ -110,33 +112,54 @@ function runRow(session, run) {
   };
 }
 
+const MESSAGE_LOOKBACK = 6;
+
 async function loadRun(session) {
   const body = await client.request(
-    `/api/v1/cloud/sessions/${session.id}/events?order=desc&limit=1&types=agent.message`,
+    `/api/v1/cloud/sessions/${session.id}/events?order=desc&limit=${MESSAGE_LOOKBACK}&types=agent.message`,
   );
-  const block = parseBlock(eventText(rowsOf(body)[0]));
-  return block ? { run: runRow(session, block.run), block } : null;
+  for (const event of rowsOf(body)) {
+    const block = parseBlock(eventText(event));
+    if (block) return { run: runRow(session, block.run), block };
+  }
+  return null;
 }
 
+/**
+ * Counts are returned in the payload and logged because a block-free panel has
+ * three very different causes: no sessions listed, no session attributed to the
+ * deployment, or sessions listed whose last message carries no parsable block.
+ */
 async function loadCloudRuns() {
-  let sessions;
+  const stats = { sessions_seen: 0, runner_sessions: 0, runs_checked: 0, blocks_found: 0, newest_session: '' };
+  let sessions = [];
   try {
     const body = await client.request(
       `/api/v1/cloud/sessions?agent_id=${runner.agentId}&order=desc&limit=${runner.sessionLimit}`,
     );
-    sessions = rowsOf(body).filter((session) => typeof session?.id === 'string' && isRunnerRun(session));
+    const rows = rowsOf(body);
+    stats.sessions_seen = rows.length;
+    sessions = rows
+      .filter((session) => typeof session?.id === 'string' && isRunnerRun(session))
+      .sort((a, b) => asString(b.created_at).localeCompare(asString(a.created_at)));
   } catch (error) {
     console.error(JSON.stringify({ event: 'sites_live_sessions_unavailable', code: error?.code ?? 'unknown' }));
-    return [];
+    return { runs: [], stats };
   }
-  const settled = await Promise.allSettled(sessions.slice(0, RUNS_POLLED).map(loadRun));
+  stats.runner_sessions = sessions.length;
+  stats.newest_session = asString(sessions[0]?.id);
+  const polled = sessions.slice(0, RUNS_POLLED);
+  stats.runs_checked = polled.length;
+  const settled = await Promise.allSettled(polled.map(loadRun));
   const runs = settled.flatMap((result) => (result.status === 'fulfilled' && result.value ? [result.value] : []));
   for (const [index, result] of settled.entries()) {
     if (result.status === 'rejected') {
       console.error(JSON.stringify({ event: 'sites_live_run_unavailable', code: result.reason?.code ?? 'unknown', index }));
     }
   }
-  return runs;
+  stats.blocks_found = runs.length;
+  console.error(JSON.stringify({ event: 'sites_live_scan', ...stats }));
+  return { runs, stats };
 }
 
 /** Keeps the first row for each id, so a newer block wins over an older one. */
@@ -181,11 +204,12 @@ function assembleCloud(runs) {
 }
 
 export async function loadLiveData() {
-  const [base, runs] = await Promise.all([loadStorageBase(), loadCloudRuns()]);
+  const [base, scan] = await Promise.all([loadStorageBase(), loadCloudRuns()]);
+  const { runs, stats } = scan;
   const fetched_at = new Date().toISOString();
   if (!runs.length) {
     if (!base) throw new Error('live_data_unavailable');
-    return { fetched_at, source: 'storage', blocks_found: 0, ...base };
+    return { fetched_at, source: 'storage', cloud: stats, ...base };
   }
   const cloud = assembleCloud(runs);
   const journal = base
@@ -196,5 +220,11 @@ export async function loadLiveData() {
         entries: unionRows(base.journal.entries, cloud.journal.entries),
       }
     : cloud.journal;
-  return { fetched_at, source: base ? 'cloud+storage' : 'cloud', blocks_found: runs.length, snapshot: cloud.snapshot, journal };
+  return {
+    fetched_at,
+    source: base ? 'cloud+storage' : 'cloud',
+    cloud: { ...stats, block_as_of: asString(cloud.snapshot.as_of) },
+    snapshot: cloud.snapshot,
+    journal,
+  };
 }
