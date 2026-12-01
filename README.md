@@ -2,7 +2,7 @@
 
 Paper-only US stock trading pilot, event-driven runtime, and monitoring dashboard. Everything runs against Moomoo paper account `5829703` (market `100`). Live trading is prohibited.
 
-The team trades on its own. A managed Cloud Agent running every 10 weekday minutes reconciles the paper account, applies the entry/exit rules below, and submits simulated LIMIT orders through the Moomoo MCP without stopping for approval. The local event-driven runtime (`moomoo_pilot.daemon`) is the second, lower-latency path for a session attached to a local Moomoo OpenD gateway; its risk gate runs inline, synchronously, immediately before each order. Run one path at a time: the 3-order-per-run budget and the no-same-day-rebuy rule are counted per process, so two concurrent executors can double the intended daily activity.
+The team trades on its own. A managed Cloud Agent running every 10 weekday minutes reconciles the paper account, applies the entry/exit rules below, and submits simulated LIMIT orders through the Moomoo MCP without stopping for approval. The local event-driven runtime (`moomoo_pilot.daemon`) is offline and audit tooling: it needs a local Moomoo OpenD gateway and a machine that stays on, so today it is the record/replay audit path and the second implementation of the same decision core rather than a running executor. Run one path at a time: the 3-order-per-run budget and the no-same-day-rebuy rule are counted per process, so two concurrent executors can double the intended daily activity.
 
 Live dashboard: https://moomoo-pilot-desk-5blzixdtstz.qoder.website
 
