@@ -94,16 +94,25 @@ def _number(value: object, name: str) -> float:
 
 
 def parse_positions(rows: object) -> tuple[Position, ...]:
-    """Build validated positions from the snapshot's ``positions`` array."""
+    """Build validated positions from the snapshot's ``positions`` array.
+
+    A flat row is dropped rather than rejected, because the paper account keeps
+    listing a closed symbol with quantity 0 and cost 0 while :class:`Position`
+    needs both to be positive. Counting such a row would trip the position cap and
+    report the symbol as still held, so a book with free room could not enter.
+    """
     parsed: list[Position] = []
     for index, raw in enumerate(_array(rows, "positions")):
         name = f"positions[{index}]"
         row = _object(raw, name)
         try:
+            quantity = _integer(_field(row, "quantity", name), f"{name} quantity")
+            if quantity == 0:
+                continue
             parsed.append(
                 Position(
                     symbol=str(_field(row, "symbol", name)),
-                    quantity=_integer(_field(row, "quantity", name), f"{name} quantity"),
+                    quantity=quantity,
                     average_cost=_number(_field(row, "average_cost", name), f"{name} cost"),
                     last_price=_number(_field(row, "last_price", name), f"{name} last price"),
                 )

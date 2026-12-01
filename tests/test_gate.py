@@ -162,6 +162,33 @@ def test_full_book_blocks_a_new_position() -> None:
     assert verdict["rejected"][0]["reason"] == "maximum concurrent positions reached"
 
 
+def test_a_flat_position_row_does_not_consume_capacity() -> None:
+    """The paper account keeps listing a closed symbol at quantity 0 and cost 0."""
+    flat = position_row(symbol="AMD", quantity=0, average_cost=0.0, last_price=188.0)
+    verdict = run_gate(
+        request(
+            positions=[position_row(symbol=s) for s in TEN_SYMBOLS] + [flat],
+            quotes=[entry_quote("AMD", 9e9)],
+        )
+    )
+    assert verdict["positions_held"] == 10
+    reasons = {row["symbol"]: row["reason"] for row in verdict["rejected"]}
+    assert reasons["AMD"] == "maximum concurrent positions reached"
+
+
+def test_a_closed_symbol_does_not_block_an_entry() -> None:
+    nine = [position_row(symbol=s) for s in TEN_SYMBOLS[:-1]]
+    flat = position_row(symbol="NVDA", quantity=0, average_cost=0.0, last_price=120.0)
+    verdict = run_gate(request(positions=nine + [flat], quotes=[entry_quote("NVDA", 9e9)]))
+    assert verdict["positions_held"] == 9
+    assert [intent["symbol"] for intent in verdict["approved"]] == ["NVDA"]
+
+
+def test_a_negative_position_row_still_names_the_offending_entry() -> None:
+    with pytest.raises(GateError, match=r"positions\[1\]: quantity must be > 0"):
+        run_gate(request(positions=[position_row(), position_row(symbol="AMD", quantity=-2)]))
+
+
 def test_a_three_order_budget_cannot_turn_nine_positions_into_twelve() -> None:
     """Each approved buy consumes capacity the next candidate is checked against."""
     nine = [position_row(symbol=s) for s in TEN_SYMBOLS[:-1]]
@@ -332,7 +359,9 @@ def test_unusable_snapshots_raise_the_gate_error(bad: dict[str, Any]) -> None:
 
 def test_malformed_position_row_names_the_offending_entry() -> None:
     with pytest.raises(GateError, match="positions\\[1\\]"):
-        run_gate(request(positions=[position_row(symbol="AAPL"), position_row("MSFT", quantity=0)]))
+        held = position_row(symbol="AAPL")
+        bad = position_row("MSFT", quantity="5")
+        run_gate(request(positions=[held, bad]))
 
 
 def snapshot_path(tmp_path: Path, payload: object) -> Path:

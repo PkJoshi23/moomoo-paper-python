@@ -41,6 +41,7 @@ Guardrails that hold in the engine:
 - The engine is pinned to the configured paper account and market and refuses anything else.
 - Ticks older than 50 ms, crossed books, and spreads above the gate are ignored.
 - Duplicate pushes cannot refire an order; delayed out-of-order fills cannot resurrect a closed position or double-count a buy.
+- A closed position that the broker still lists at quantity 0 is dropped before the caps run, so a filled exit never leaves the book looking fuller than it is. A same-day rebuy of that symbol is still blocked by `sold_today`.
 - Nothing trades on an unconfirmed session: `SessionGate` pulls the market state and fails closed, so a probe that raises or returns a non-regular state blocks exits and entries alike.
 - A recorded session replays byte-for-byte: `tests/replays/stop_session.jsonl` must keep emitting AAPL SELL 94.98, MSFT SELL 109.98, NVDA BUY 120.0 x8.
 - Nothing stops on a confirmation prompt: `sim_trade_input_order` and `sim_trade_max_buy_sell` are enabled with `always_allow` on both Moomoo-connected agents, so a scheduled cycle acts and reports instead of asking. What is blocked is the live path, and it is blocked by configuration rather than trust. Every `trading_order_*`, `account_*`, and `crypto_account_*` tool is disabled per tool on both agents, which removes it from model discovery and denies the call. A vault holds only the MCP credential and grants no tool permissions; enforcement lives in each Agent's `mcp_toolset` configs.
