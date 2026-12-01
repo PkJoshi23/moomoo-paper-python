@@ -1,0 +1,10 @@
+{"type": "header", "version": 1, "created_wall_ns": 1735659600000000000, "universe": ["AAPL", "MSFT"], "config_digest": "test-fixture", "commit": "handwritten"}
+{"type": "tick", "ts_ns": 1735659600001000000, "symbol": "AAPL", "last": 100.0, "bid": 99.98, "ask": 100.02, "volume": 12.0, "turnover": 1200.0}
+{"type": "tick", "ts_ns": 1735659600002000000, "symbol": "AAPL", "last": 95.0, "bid": 94.98, "ask": 95.02}
+{"type": "tick", "ts_ns": 1735659600003000000, "symbol": "MSFT", "last": 110.0, "bid": 109.98, "ask": 110.02}
+{"type": "tick", "ts_ns": 1735659600004000000, "symbol": "AAPL", "last": 95.0, "bid": 94.98, "ask": 95.02}
+{"type": "tick", "ts_ns": 1735659600005000000, "symbol": "NVDA", "last": 120.0, "bid": 119.98, "ask": 120.02}
+{"type": "tick", "ts_ns": 1735659600006000000, "symbol": "TSLA", "last": 190.0, "bid": 189.98, "ask": 190.02}
+{"type": "order_update", "ts_ns": 1735659600007000000, "order_id": "1001", "symbol": "AAPL", "status": "SUBMITTED", "qty": 7.0, "dealt_qty": 0.0, "price": 94.98}
+{"type": "fill", "ts_ns": 1735659600008000000, "order_id": "1001", "symbol": "AAPL", "side": "SELL", "qty": 7.0, "avg_price": 94.98}
+{"type": "future_event_v2", "ts_ns": 1735659600009000000, "payload": "ignored"}
