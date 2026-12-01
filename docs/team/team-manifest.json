@@ -264,14 +264,13 @@
       "sim_trade_position_list",
       "sim_trade_history_order_list",
       "sim_trade_max_buy_sell",
-      "sim_trade_input_order",
       "quote_stock_screen",
       "quote_market_snapshot",
       "quote_stock_basicinfo",
       "quote_market_state"
     ],
-    "order_tools_allowed": true,
-    "note": "Bind this Vault when creating each managed Session or Deployment. Only the coordinator has Moomoo MCP access. Execution lives in the local runtime daemon; the managed Cloud Agent uses this Vault read-only (account_list, cash_info, position_list, history_order_list) and must not call sim_trade_input_order or sim_trade_modify_order."
+    "order_tools_allowed": false,
+    "note": "Bind this Vault when creating each managed Session or Deployment. Only the coordinator has Moomoo MCP access. Execution lives in the local runtime daemon; the managed Cloud Agent uses this Vault read-only. sim_trade_input_order was removed from allowed_tools on 2026-12-01; the vault binding must mirror this list (edit in the Qoder Cloud Agents vault settings)."
   },
   "forward_template": {
     "name": "moomoo-paper-trading-pilot",
