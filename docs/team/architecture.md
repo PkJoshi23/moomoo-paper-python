@@ -9,7 +9,7 @@ flowchart TB
   OPERATOR(("Operator"))
 
   subgraph CLOUD["Cloud executor — the production path"]
-    RUNNER(["Paper-cycle runner<br/>agent_00x2l4gun44qojejuieg v19<br/>Deployment dep_00x187lrtpblsx9uhq0o<br/>0/10 13-20 * * 1-5 UTC<br/>config only, not a repo file"])
+    RUNNER(["Paper-cycle runner<br/>agent_00x2l4gun44qojejuieg v20<br/>Deployment dep_00x187lrtpblsx9uhq0o<br/>0/10 13-20 * * 1-5 UTC<br/>config only, not a repo file"])
   end
 
   subgraph DECIDE["Pilot decisions — broker-agnostic, stdlib only"]
@@ -36,6 +36,7 @@ flowchart TB
   end
 
   CLI["cli.py<br/>inspect-only fixture run"]
+  EMIT["live_emit.py<br/>projects the run's two files<br/>into one JSON block, decides nothing"]
   OPEND[("Local OpenD gateway")]
   MCP(["Moomoo MCP"])
   PAPER[("Paper account 5829703 / market 100")]
@@ -52,6 +53,7 @@ flowchart TB
   end
 
   RUNNER -->|"git clone --depth 1, then python -m moomoo_pilot.gate<br/>snapshot.json in, verdict.json out<br/>exit 0 gates submission; 1 and 2 submit nothing"| GATE
+  RUNNER -->|"python -m moomoo_pilot.live_emit over the same two files<br/>exit 0 gives a block, 2 gives none"| EMIT
   GATE --> EXIT
   GATE --> UNI
   GATE --> STRAT
@@ -90,9 +92,11 @@ flowchart TB
   APP -->|"routes"| HANDLER
   HANDLER --> LIVE
   HANDLER --> STATUS
-  LIVE --> STORE
+  LIVE -->|"fallback when no block is readable"| STORE
+  LIVE --> CAG
   STATUS --> CAG
-  CAG -->|"reads agent and deployment status"| RUNNER
+  CAG -->|"read-only: deployment status, and each run's<br/>final agent.message carrying the block"| RUNNER
+  EMIT -.->|"the block rides out in that run's<br/>final agent.message"| CAG
   APP -->|"fetch ./data/*.json"| BUNDLE
   COLLECT --> BUNDLE
   COLLECT -.->|"uploaded manually; nothing in the repo refreshes Storage"| STORE
@@ -117,13 +121,23 @@ Never run both executors at the same time. The 3-order-per-run budget, the no-sa
 and the position cap are counted per process, so two concurrent executors roughly double the
 intended daily activity.
 
+The dashboard has one live path and one fallback. `live.mjs` asks Cloud Agents for the deployment's
+recent sessions and reads the block each run published about itself, which is why no laptop has to
+be open during US market hours; Sites Storage remains only for the case where no block is readable.
+Neither path can place an order, and `live_emit.py` is a projection of files the gate already wrote,
+so it cannot widen a cap or revive a rejected intent.
+
 ## Known gaps this diagram exposes
 
-- The production executor is not in the repository. Runner v19 and its prompt exist only as cloud
+- The production executor is not in the repository. Runner v20 and its prompt exist only as cloud
   config, so a clone of this repo does not reproduce how orders are actually decided.
-- `collect_live.py` writes the local bundle only. The hosted dashboard's live panel reads Sites
-  Storage, and no scheduled job refreshes it, so with the laptop closed during US market hours the
-  panel freezes at the last manual upload.
+- The live panel now rides on the runner's own transcript: `live.mjs` lists the deployment's recent
+  sessions through `cloud-agents.mjs`, parses the fenced block out of each final `agent.message`,
+  and replaces the snapshot and market sections wholesale from the newest one. Journal rows from
+  every readable block are unioned by id, oldest id wins, so a cloud row and a Storage row for the
+  same cycle collapse onto one line. That makes the panel depend on a run that actually pasted a
+  block: v19 and earlier wrote prose only, so until v20 runs the fallback is Sites Storage, and
+  nothing scheduled refreshes Storage.
 - Share-class dedupe and the `sma20` value itself are computed by the runner, not by the gate. The
   snapshot has no issuer field and the feed exposes no SMA field. Both can narrow the entry list;
   neither can breach a numeric cap.

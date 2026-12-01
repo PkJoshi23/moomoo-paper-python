@@ -7,7 +7,7 @@
     "branch": "main",
     "mount_path": "/workspace"
   },
-  "topology_diagram": "docs/team/architecture.md holds the maintained Mermaid source (added 2026-12-01 in commit e8506d2). The external gitdiagram render of this repo is generated and predates schema 2: it draws the event runtime as a live execution path, has no node for the cloud runner, and duplicates the dashboard actor. The new diagram adds the runner's clone-plus-subprocess edge into gate.py, marks the daemon block offline/audit-only, and draws the dashboard's two data paths, including that no scheduled job refreshes Sites Storage.",
+  "topology_diagram": "docs/team/architecture.md holds the maintained Mermaid source (added 2026-12-01 in commit e8506d2). The external gitdiagram render of this repo is generated and predates schema 2: it draws the event runtime as a live execution path, has no node for the cloud runner, and duplicates the dashboard actor. The new diagram adds the runner's clone-plus-subprocess edge into gate.py, marks the daemon block offline/audit-only, and draws the dashboard's live path: live_emit projects each run's two gate files into one block that the runner pastes into its final message, which live.mjs then reads back through the read-only Cloud Agents client, leaving Sites Storage as the fallback a manual collect_live.py run refreshes.",
   "environment": {
     "id": "env_00x0i3i9iwpohls4xrqt",
     "name": "moomoo-paper-python",
@@ -365,7 +365,7 @@
     "runner_agent": {
       "id": "agent_00x2l4gun44qojejuieg",
       "name": "Moomoo paper cycle runner",
-      "version": 19,
+      "version": 20,
       "role": "autonomous paper-cycle executor: reconciles account, cash, positions, and today's orders, then hands raw data to the gate, which derives -5%/+10% full-position exits before any capacity test (a full book never skips the exit pass) and derives entries from the same quote rows (turnover rank, price/spread/age filters, sma20 momentum, whole-share sizing). The runner submits only verdict.approved rows, sends an empty intents array, and never screens, ranks, sizes or prices in prose. It submits up to 3 simulated LIMIT orders per cycle (exits first, <=$1,000 notional per buy, 10-position cap) via sim_trade_input_order, and re-prices stale working orders via sim_trade_modify_order. Never asks for trade approval; live, live-account, and crypto tools stay disabled per tool.",
       "version_pin_rule": "The Deployment binds an explicit agent version and update_deployment does not clear that pin when the version field is omitted. A new Agent version therefore does nothing until the Deployment is re-pinned to it; check dep.agent.version after every prompt bump.",
       "shell_access": "From v16 the runner has an agent_toolset_20260401 whose default_config disables and always_denies every built-in tool, with Bash, Read and Write the only three enabled (always_allow). That is arbitrary command execution inside the cloud sandbox, granted on 2026-11-30 on the explicit user instruction to wire the gate into the runner. The prompt scopes Bash to the git clone plus the gate invocation and forbids any other network command or edit to the checked-out source; enforcement of the caps themselves is code, not prose. moomoo MCP tools keep per-tool always_deny for live trading, live accounts, crypto, options, warrants, futures and IPO reads."
@@ -380,6 +380,16 @@
       "ordering": "Exits are evaluated before any capacity test and never count against the 10-position cap.",
       "reason": "The 20:40Z and 20:50Z runs on 2026-11-30 ended at 'step 3 failed' without reaching the exit pass, so a full book silently disabled every stop-loss.",
       "output_requirement": "Every cycle reports an EXITS section, even when it is empty; a run that omits it is treated as failed."
+    },
+    "live_panel": {
+      "module": "moomoo_pilot.live_emit",
+      "invocation": "python -m moomoo_pilot.live_emit --snapshot /tmp/snapshot.json --verdict /tmp/verdict.json",
+      "contract": "Exit 0 prints one single-line JSON block of at most 24,576 bytes built only from the two files the gate read; exit 2 prints nothing. Arrays shrink in a fixed order and the block records truncated. Positions and quotes parse through the same gate helpers, so a snapshot the gate could not read cannot be emitted either, and nothing in this module decides.",
+      "runner_step": "v20 step 12 is the last action before the reply and must never delay a sell. The runner pastes that command's stdout verbatim inside a fenced json block rather than retyping it; a non-zero exit becomes LIVE BLOCK UNAVAILABLE plus its stderr.",
+      "snapshot_keys": "v20 also adds top-level market_state and an orders array to the gate snapshot. The gate ignores unknown keys, so both ride through to the reporter without changing the verdict. The runner maps order history side 1/2 to BUY/SELL, status 3/4 to SUBMITTED/FILLED, and create_time/update_time from microseconds to RFC 3339.",
+      "function_read_path": "dashboard/functions/live.mjs lists the deployment's recent sessions, takes the last fenced block from each final agent.message through the read-only cloud-agents client, and prefers it over Sites Storage. The snapshot and market sections come wholesale from the newest block, and journal rows union by id with the newer row winning. This needs the site's qoder backend capability, whose platform-managed QODER_PAT never leaves the Function.",
+      "cycle_id": "live_emit floors its emit time to the same 10-minute bucket collect_live.py used, so a cloud row and a Storage row for one cycle share a run id instead of splitting it.",
+      "status": "Emitter is on origin/main in 59434b3 with tests. The Function pull is verified offline against a real emitter block through a stub client: healthy merge, upstream outage falling back to Storage, missing Storage giving cloud-only, and a version-mismatched block refused. Publishing the Function and watching a real v20 block arrive end to end are still open."
     },
     "risk_gate": {
       "module": "moomoo_pilot.gate",

@@ -84,6 +84,18 @@ python dashboard/scripts/collect_live.py
 
 The collector writes `snapshot.json` and `execution-journal.json` to both `dashboard/data/` and `dashboard/dist/data/`. It requires the Moomoo CLI on `PATH`. `dashboard/dist/` is the publishable site output.
 
+The hosted live panel does not need the collector. Each cloud paper cycle runs the reporter over the
+two files the gate wrote and pastes the result into its own final message:
+
+```bash
+python -m moomoo_pilot.live_emit --snapshot /tmp/snapshot.json --verdict /tmp/verdict.json
+```
+
+`dashboard/functions/live.mjs` reads those blocks back through the read-only Cloud Agents client and
+prefers them over the Storage objects, so the panel stays current with the laptop shut. Storage is
+the fallback path the collector above feeds. Exit code `2` prints nothing; the panel then keeps
+showing the last readable block.
+
 ## Development
 
 ```bash
