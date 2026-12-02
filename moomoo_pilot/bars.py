@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from moomoo_pilot import config
 
@@ -23,6 +24,7 @@ __all__ = [
     "BarError",
     "OrderBlock",
     "average_true_range",
+    "bar_metrics",
     "bullish_order_block",
     "parse_bars",
     "relative_volume",
@@ -224,3 +226,35 @@ def relative_volume(bars: Sequence[Bar], window: int = config.RVOL_WINDOW) -> fl
     if base <= 0:
         return None
     return bars[-1].volume / base
+
+
+def bar_metrics(bars: Sequence[Bar]) -> dict[str, Any]:
+    """One symbol's compact reading, for a verdict that records but does not act.
+
+    Every value is a measurement of the stored sessions, never a judgement about
+    them. ``zone_to_close_pct`` is how far the newest close sits above the block's
+    top, so a positive number says the retest the entry would wait for has not
+    happened yet. ``None`` keeps its meaning here: not enough history to read.
+    """
+    atr = average_true_range(bars)
+    rvol = relative_volume(bars)
+    block = bullish_order_block(bars)
+    last = bars[-1]
+    return {
+        "sessions": len(bars),
+        "last_session": last.date,
+        "close": round(last.close, 2),
+        "atr14": None if atr is None else round(atr, 2),
+        "atr_pct": None if atr is None else round(atr / last.close * 100, 2),
+        "rvol": None if rvol is None else round(rvol, 3),
+        "order_block": None
+        if block is None
+        else {
+            "low": round(block.low, 2),
+            "high": round(block.high, 2),
+            "formed_on": block.formed_on,
+            "broke_above": round(block.broke_above, 2),
+            "volume_ratio": round(block.volume_ratio, 2),
+            "zone_to_close_pct": round((last.close - block.high) / block.high * 100, 2),
+        },
+    }

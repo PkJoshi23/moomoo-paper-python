@@ -57,6 +57,7 @@ Guardrails that hold in the engine:
 - Maximum 10 concurrent positions; total assets must stay at or above `$999,500` before a buy.
 - No duplicate symbol/share class and no same-day rebuy after a sell.
 - `moomoo_pilot.gate` (snapshot schema 2) derives these entries from the snapshot's own quote rows. A BUY intent supplied by the model is rejected whenever the quotes array is present, and `verdict.universe_candidates` reports what the selector actually promoted.
+- `verdict.bar_metrics` is measurement, not a rule. For each candidate and held symbol the gate reads `data/bars.json` and records `atr14`, `atr_pct`, `rvol`, and the current order block with its distance from the latest close. No cap reads those numbers, a missing or unreadable bars file reports its own status, and the exit code is the same with or without it.
 
 **Exit**
 - Sell the full position when return reaches `-5%` (stop-loss) or `+10%` (take-profit).
@@ -81,6 +82,14 @@ python dashboard/scripts/collect_live.py
 ```
 
 The collector writes `snapshot.json` and `execution-journal.json` to both `dashboard/data/` and `dashboard/dist/data/`. It requires the Moomoo CLI on `PATH`. `dashboard/dist/` is the publishable site output.
+
+A second collector feeds the gate instead of the panel:
+
+```bash
+python dashboard/scripts/collect_bars.py
+```
+
+It pulls completed daily sessions for the symbols the snapshot shows and writes `data/bars.json`, which the gate then measures into `verdict.bar_metrics`. The runner clones this repository anonymously, so those bars reach the decision as bytes no model transcribed. The newest session is dropped while it is still forming, because a partial volume reads as a volume collapse to anything comparing it against a baseline.
 
 The hosted live panel does not need the collector. Each cloud paper cycle runs the reporter over the
 two files the gate wrote and pastes the result into its own final message:

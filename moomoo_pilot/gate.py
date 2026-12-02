@@ -25,6 +25,13 @@ Exit codes: ``0`` means the verdict approved at least one intent, ``1`` means it
 approved none, and ``2`` means the snapshot was unusable. Nothing may be
 submitted on a non-zero code, so a shell ``&&`` chain cannot place an order the
 gate did not approve.
+
+Each cycle also measures the daily bars the collector publishes into the
+repository and records ATR, relative volume, and the current order block per
+symbol under ``bar_metrics``. That block is instrumentation for replay and for the
+dashboard, never an input: it is computed after the caps are decided, cannot
+change an approval or an exit code, and reports its own status so a stale or
+missing bars file reads as a data problem rather than as a market one.
 """
 
 from __future__ import annotations
@@ -32,12 +39,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
 from moomoo_pilot import config
+from moomoo_pilot.bars import BarError, bar_metrics, parse_bars
 from moomoo_pilot.exit import evaluate_exits
 from moomoo_pilot.models import OrderIntent, OrderType, Side
 from moomoo_pilot.risk import AccountSnapshot, evaluate_order
@@ -47,9 +55,20 @@ from moomoo_pilot.universe import UniverseSelectorV1
 
 SCHEMA_VERSION = 2
 
+#: Daily bars the collector publishes into the repository, read-only for the cycle.
+BARS_FILE = Path(__file__).resolve().parents[1] / "data" / "bars.json"
+
 SUPPLIED_BUY_REASON = "entries are derived from snapshot quotes, so a supplied BUY is not used"
 
-__all__ = ["SCHEMA_VERSION", "GateError", "is_regular_session", "main", "run_gate"]
+__all__ = [
+    "BARS_FILE",
+    "SCHEMA_VERSION",
+    "SUPPLIED_BUY_REASON",
+    "GateError",
+    "is_regular_session",
+    "main",
+    "run_gate",
+]
 
 
 class GateError(ValueError):
@@ -215,6 +234,49 @@ def _detail(source: str, intent: OrderIntent) -> dict[str, object]:
     }
 
 
+def _bare_symbol(symbol: str) -> str:
+    """Strip a ``US.`` style market prefix so quote rows match the bars file keys."""
+    _, sep, tail = symbol.partition(".")
+    return (tail if sep and tail else symbol).upper()
+
+
+def _shadow_bars(symbols: Sequence[str], bars: object) -> dict[str, object]:
+    """Measure the cycle's symbols against the published daily bars.
+
+    Diagnostics are read-only in the strongest sense available here: they cannot
+    raise into the verdict, because a missing or malformed bars file must not turn
+    a tradeable cycle into exit code ``2`` and block orders the caps already
+    approved. Whatever goes wrong is reported as a status instead.
+    """
+    if bars is None:
+        return {"status": "absent", "symbols": {}}
+    if not isinstance(bars, Mapping):
+        return {"status": "error", "detail": "bars payload is not a JSON object", "symbols": {}}
+    load_error = bars.get("load_error")
+    if isinstance(load_error, str):
+        return {"status": "error", "detail": load_error, "symbols": {}}
+    try:
+        parsed = parse_bars(bars)
+    except BarError as exc:
+        return {"status": "error", "detail": str(exc), "symbols": {}}
+
+    readings: dict[str, object] = {}
+    missing: list[str] = []
+    for symbol in sorted({_bare_symbol(item) for item in symbols}):
+        rows = parsed.get(symbol)
+        if rows is None:
+            missing.append(symbol)
+            continue
+        readings[symbol] = bar_metrics(rows)
+    as_of = bars.get("as_of")
+    return {
+        "status": "ok",
+        "as_of": as_of if isinstance(as_of, str) else None,
+        "symbols": readings,
+        "without_history": missing,
+    }
+
+
 def _entry_capacity(account: AccountSnapshot, budget: int) -> int:
     """How many more BUY rows a later snapshot could still approve.
 
@@ -230,8 +292,12 @@ def _entry_capacity(account: AccountSnapshot, budget: int) -> int:
     return max(0, min(slots, config.MAX_TOTAL_ORDERS_PER_RUN - budget))
 
 
-def run_gate(request: object) -> dict[str, object]:
-    """Apply the deterministic caps to a snapshot and return the verdict."""
+def run_gate(request: object, *, bars: object = None) -> dict[str, object]:
+    """Apply the deterministic caps to a snapshot and return the verdict.
+
+    ``bars`` is the collector's daily-bar document. It is measured and reported
+    under ``bar_metrics`` only: no cap, intent, or exit code reads it.
+    """
     payload = _object(request, "request")
     account_row = _object(_field(payload, "account", "request"), "account")
     quote_rows = payload.get("quotes")
@@ -286,6 +352,10 @@ def run_gate(request: object) -> dict[str, object]:
         else:
             rejected.append({**_detail(source, intent), "reason": decision.reason})
 
+    watched = [position.symbol for position in account.positions]
+    if selection is not None:
+        watched.extend(quote.symbol for quote in selection.candidates)
+
     return {
         "schema": SCHEMA_VERSION,
         "exits_evaluated": exits_evaluated,
@@ -294,6 +364,7 @@ def run_gate(request: object) -> dict[str, object]:
         "max_orders_per_run": config.MAX_TOTAL_ORDERS_PER_RUN,
         "orders_this_run": budget,
         "entry_capacity": _entry_capacity(account, budget),
+        "bar_metrics": _shadow_bars(watched, bars),
         "universe_candidates": (
             [] if selection is None else [quote.symbol for quote in selection.candidates]
         ),
@@ -302,6 +373,23 @@ def run_gate(request: object) -> dict[str, object]:
         "approved": approved,
         "rejected": rejected,
     }
+
+
+def _read_bars(path: Path) -> object:
+    """Load the daily-bar document, or describe why it could not be loaded.
+
+    A file that is simply absent is the normal case for a checkout without the
+    collector's commit, so it is reported as ``absent`` rather than an error. A file
+    that exists but cannot be read or parsed is a real fault worth naming.
+    """
+    try:
+        text = path.read_text("utf-8")
+    except OSError:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        return {"load_error": f"{path.name}: {exc}"}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -320,12 +408,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Write the verdict to this path; omit to print to stdout.",
     )
+    parser.add_argument(
+        "--bars",
+        default=str(BARS_FILE),
+        help="Daily-bar JSON to record as diagnostics; it cannot affect the decision.",
+    )
     args = parser.parse_args(argv)
 
     verdict: dict[str, object]
     try:
         text = sys.stdin.read() if args.input == "-" else Path(args.input).read_text("utf-8")
-        verdict = run_gate(json.loads(text))
+        verdict = run_gate(json.loads(text), bars=_read_bars(Path(args.bars)))
         code = 0 if verdict["any_approved"] is True else 1
     except (OSError, ValueError, GateError) as exc:
         verdict = {

@@ -99,6 +99,27 @@ def request(**overrides: Any) -> dict[str, Any]:
     return values
 
 
+def daily_rows(count: int = 28) -> list[list[Any]]:
+    """Flat sessions, then a bearish bar and a two-session volume impulse."""
+    rows: list[list[Any]] = [
+        [20260901 + index, 100.0, 101.0, 99.0, 100.0, 1_000_000.0] for index in range(count)
+    ]
+    rows[25] = [20260926, 100.0, 100.5, 95.0, 96.0, 1_100_000.0]
+    rows[26] = [20260927, 96.0, 103.0, 96.0, 102.0, 2_000_000.0]
+    rows[27] = [20260928, 102.0, 108.0, 101.0, 107.0, 2_200_000.0]
+    return rows
+
+
+def bars_document(**overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "schema": 1,
+        "as_of": "2026-12-02T00:00:00Z",
+        "bars": {"NVDA": daily_rows()},
+    }
+    values.update(overrides)
+    return values
+
+
 def test_clean_buy_is_approved() -> None:
     verdict = run_gate(request(intents=[buy_row(symbol="AMD")]))
     assert verdict["any_approved"] is True
@@ -469,8 +490,122 @@ def test_verdict_keys_are_stable() -> None:
         "any_approved",
         "approved",
         "rejected",
+        "bar_metrics",
     }
     assert verdict["schema"] == 2
     assert verdict["entry_capacity"] == 3  # an empty book is budget-bound, not cap-bound
     assert verdict["universe_candidates"] == []
     assert verdict["universe_digest"] is None
+    assert verdict["bar_metrics"] == {"status": "absent", "symbols": {}}
+
+
+def test_bars_are_measured_for_the_symbols_the_cycle_looked_at() -> None:
+    verdict = run_gate(
+        request(
+            positions=[position_row(symbol="US.AMD")],
+            quotes=[entry_quote("US.NVDA", 9e9)],
+        ),
+        bars=bars_document(),
+    )
+    metrics = verdict["bar_metrics"]
+    assert metrics["status"] == "ok"
+    assert metrics["as_of"] == "2026-12-02T00:00:00Z"
+    # Snapshot rows carry the market prefix; the bars file keys do not.
+    assert list(metrics["symbols"]) == ["NVDA"]
+    assert metrics["without_history"] == ["AMD"]
+    reading = metrics["symbols"]["NVDA"]
+    assert reading["sessions"] == 28
+    assert reading["last_session"] == 20260928
+    assert reading["atr14"] == pytest.approx(2.96)
+    assert reading["order_block"]["formed_on"] == 20260926
+    assert reading["order_block"]["low"] == 95.0
+
+
+def test_a_measured_zone_reports_how_far_price_is_from_it() -> None:
+    rows = daily_rows()
+    rows[27][4] = 140.0  # the newest close runs well above the block
+    rows[27][2] = 141.0
+    verdict = run_gate(
+        request(quotes=[entry_quote("NVDA", 9e9)]),
+        bars=bars_document(bars={"NVDA": rows}),
+    )
+    block = verdict["bar_metrics"]["symbols"]["NVDA"]["order_block"]
+    assert block["high"] == 100.5
+    assert block["zone_to_close_pct"] == pytest.approx(39.3)
+
+
+def test_bar_metrics_cannot_change_a_decision() -> None:
+    payload = request(
+        positions=[position_row(symbol="AMD")],
+        quotes=[entry_quote("NVDA", 9e9), entry_quote("AMD", 8e9)],
+        intents=[buy_row(symbol="AAPL")],
+    )
+    documented = bars_document()["bars"] | {"AMD": daily_rows()}
+    without = run_gate(payload)
+    with_bars = run_gate(payload, bars=bars_document(bars=documented))
+    for key in (
+        "approved",
+        "rejected",
+        "any_approved",
+        "entry_capacity",
+        "universe_candidates",
+        "universe_digest",
+        "orders_this_run",
+    ):
+        assert without[key] == with_bars[key], key
+    assert with_bars["bar_metrics"]["symbols"]["AMD"]["order_block"] is not None
+
+
+def test_a_broken_bars_file_is_reported_instead_of_failing_the_cycle() -> None:
+    payloads = {
+        "not an object": [],
+        "unparseable": {"load_error": "bars.json: Expecting value"},
+        "short history": bars_document(bars={"NVDA": daily_rows()[:5]}),
+        "malformed row": bars_document(bars={"NVDA": [[20260901, 1, 2, 3]] * 20}),
+    }
+    base = run_gate(request(quotes=[entry_quote("NVDA", 9e9)], intents=[buy_row(symbol="AAPL")]))
+    for name, bars in payloads.items():
+        verdict = run_gate(
+            request(quotes=[entry_quote("NVDA", 9e9)], intents=[buy_row(symbol="AAPL")]),
+            bars=bars,
+        )
+        assert verdict["bar_metrics"]["status"] == "error", name
+        assert verdict["bar_metrics"]["symbols"] == {}
+        assert verdict["approved"] == base["approved"]
+        assert verdict["rejected"] == base["rejected"]
+
+
+def test_cli_records_readings_from_a_bars_file(tmp_path: Path) -> None:
+    snapshot = snapshot_path(tmp_path, request(quotes=[entry_quote("NVDA", 9e9)]))
+    bars = tmp_path / "bars.json"
+    bars.write_text(json.dumps(bars_document()), encoding="utf-8")
+    out = tmp_path / "verdict.json"
+    code = main(["--input", str(snapshot), "--bars", str(bars), "--output", str(out)])
+    verdict = read_verdict(out)
+    # The promoted NVDA quote still produces an approved entry, bars or no bars.
+    assert code == 0
+    assert verdict["any_approved"] is True
+    metrics = verdict["bar_metrics"]
+    assert metrics["status"] == "ok"
+    assert metrics["symbols"]["NVDA"]["close"] == 107.0
+
+
+def test_cli_exit_code_is_unchanged_when_the_bars_file_is_missing(tmp_path: Path) -> None:
+    snapshot = snapshot_path(tmp_path, request(intents=[buy_row(symbol="AMD")]))
+    out = tmp_path / "verdict.json"
+    absent = str(tmp_path / "absent.json")
+    assert main(["--input", str(snapshot), "--bars", absent, "--output", str(out)]) == 0
+    verdict = read_verdict(out)
+    assert verdict["any_approved"] is True
+    assert verdict["bar_metrics"]["status"] == "absent"
+
+
+def test_cli_reports_a_bars_file_it_cannot_parse(tmp_path: Path) -> None:
+    snapshot = snapshot_path(tmp_path, request(intents=[buy_row(symbol="AMD")]))
+    bars = tmp_path / "bars.json"
+    bars.write_text("{not json", encoding="utf-8")
+    out = tmp_path / "verdict.json"
+    assert main(["--input", str(snapshot), "--bars", str(bars), "--output", str(out)]) == 0
+    metrics = read_verdict(out)["bar_metrics"]
+    assert metrics["status"] == "error"
+    assert "bars.json" in metrics["detail"]
