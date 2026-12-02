@@ -16,6 +16,12 @@ stdout, ``2`` means the inputs were unusable and nothing was printed.
 
 Output is capped so a run cannot bury the transcript: arrays shrink in a fixed
 order until the rendered block fits, and ``truncated`` records that they did.
+
+The block also carries the cycle's ``bar_metrics`` under ``bars``, shrunk to the
+fewest fields a shadow study needs. Without that section the readings live only
+in the sandbox's ``/tmp/verdict.json``, which is gone when the session ends, so
+the pass would measure nothing anyone could later compare. Each row is stamped
+with the cycle id, which lets the Function union one row per symbol per cycle.
 """
 
 from __future__ import annotations
@@ -35,6 +41,11 @@ MAX_BYTES = 24_576
 RUN_TITLE = "Moomoo paper cycle - every 10 minutes"
 CYCLE_MINUTES = 10
 
+#: Bar rows are the newest section and the least essential, so they stay bounded.
+#: A wider book reports how many rows were left out rather than silently losing them.
+BARS_ROW_LIMIT = 10
+BARS_MISSING_LIMIT = 12
+
 #: Copied straight through when the run's snapshot carries them.
 ACCOUNT_KEYS = (
     "name",
@@ -51,6 +62,7 @@ ACCOUNT_KEYS = (
 
 __all__ = [
     "ACCOUNT_KEYS",
+    "BARS_ROW_LIMIT",
     "BLOCK_VERSION",
     "CYCLE_MINUTES",
     "LiveEmitError",
@@ -365,6 +377,62 @@ def _run(
     }
 
 
+def _bar_row(symbol: str, reading: object) -> dict[str, Any] | None:
+    """Compact one gate reading down to what a shadow comparison actually uses.
+
+    ``zone`` collapses the order block to ``[low, high, gap_pct]``. A row with no
+    usable close is skipped instead of raising: these numbers are instrumentation,
+    and a malformed one must not cost the panel the whole cycle's block.
+    """
+    if not isinstance(reading, dict):
+        return None
+    close = _number(reading.get("close"))
+    if close is None:
+        return None
+    session = reading.get("last_session")
+    zone = reading.get("order_block")
+    low = _number(zone.get("low")) if isinstance(zone, dict) else None
+    high = _number(zone.get("high")) if isinstance(zone, dict) else None
+    gap = _number(zone.get("zone_to_close_pct")) if isinstance(zone, dict) else None
+    return {
+        "symbol": _bare(symbol),
+        "session": session if isinstance(session, int) and not isinstance(session, bool) else None,
+        "close": close,
+        "atr_pct": _number(reading.get("atr_pct")),
+        "rvol": _number(reading.get("rvol")),
+        "zone": None if low is None or high is None else [low, high, gap],
+    }
+
+
+def _bars_section(verdict: dict[str, Any], cycle: str) -> dict[str, Any]:
+    """Project ``verdict.bar_metrics`` into the block, keeping the zones in view."""
+    source = verdict.get("bar_metrics")
+    if not isinstance(source, dict):
+        return {"status": "absent", "cycle": cycle, "rows": []}
+    rows: list[dict[str, Any]] = []
+    symbols = source.get("symbols")
+    if isinstance(symbols, dict):
+        for symbol, reading in symbols.items():
+            row = _bar_row(str(symbol), reading)
+            if row is not None:
+                rows.append(row)
+    rows.sort(key=lambda row: (row["zone"] is None, row["symbol"]))
+    section: dict[str, Any] = {
+        "status": _text(source.get("status"), "absent"),
+        "cycle": cycle,
+        "as_of": _text(source.get("as_of")) or None,
+        "rows": rows[:BARS_ROW_LIMIT],
+    }
+    if isinstance(source.get("detail"), str):
+        section["detail"] = source["detail"][:160]
+    missing = source.get("without_history")
+    if isinstance(missing, list):
+        section["missing"] = [_bare(str(item)) for item in missing][:BARS_MISSING_LIMIT]
+    if len(rows) > BARS_ROW_LIMIT:
+        section["dropped"] = len(rows) - BARS_ROW_LIMIT
+    return section
+
+
 def build_block(
     snapshot: object,
     verdict: object,
@@ -405,6 +473,7 @@ def build_block(
         "v": BLOCK_VERSION,
         "as_of": as_of,
         "run": latest_run,
+        "bars": _bars_section(result, this_run),
         "snapshot": {
             "as_of": as_of,
             "account": _account(snap, len(positions), as_of),
@@ -461,11 +530,13 @@ def render_block(block: dict[str, Any], limit: int = MAX_BYTES) -> str:
     trimmed = cast("dict[str, Any]", json.loads(payload))
     snapshot = _object(trimmed.get("snapshot"), "snapshot")
     journal = _object(trimmed.get("journal"), "journal")
+    bars = _object(trimmed.get("bars") or {}, "bars")
     plan = (
         ("orders", snapshot, 5),
         ("entries", journal, 5),
         ("positions", snapshot, 5),
         ("candidates", snapshot, 3),
+        ("rows", bars, 3),
         ("entries", journal, 0),
         ("orders", snapshot, 0),
     )
@@ -477,6 +548,7 @@ def render_block(block: dict[str, Any], limit: int = MAX_BYTES) -> str:
             payload = json.dumps(trimmed, sort_keys=True, separators=(",", ":"))
         if len(rows) < before:
             trimmed["truncated"] = True
+            payload = json.dumps(trimmed, sort_keys=True, separators=(",", ":"))
         if len(payload.encode()) <= limit:
             return payload
     raise LiveEmitError("block still exceeds the byte budget after trimming")

@@ -98,6 +98,13 @@ two files the gate wrote and pastes the result into its own final message:
 python -m moomoo_pilot.live_emit --snapshot /tmp/snapshot.json --verdict /tmp/verdict.json
 ```
 
+The block carries the cycle's readings under `bars`, one row per symbol with `close`,
+`atr_pct`, `rvol` and the order zone collapsed to `[low, high, gap%]`. Names with a live zone
+sort first and the section caps at ten rows, so the budget cannot be spent on names that
+measured nothing. `live.mjs` unions those rows into `journal.measurements` keyed by symbol
+plus cycle, which is what makes the shadow study outlive one session: without the section the
+readings die with the sandbox's `/tmp/verdict.json`.
+
 `dashboard/functions/live.mjs` reads those blocks back through the read-only Cloud Agents client and
 prefers them over the Storage objects, so the panel stays current with the laptop shut. Storage is
 the fallback path the collector above feeds. Exit code `2` prints nothing; the panel then keeps

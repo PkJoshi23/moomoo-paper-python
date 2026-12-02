@@ -182,6 +182,22 @@ function unionRows(base, fresh) {
   return merged;
 }
 
+/**
+ * Each block carries the cycle's shadow bar readings. Rows are keyed by symbol plus
+ * the cycle that measured them, so unioning keeps one row per name per cycle and the
+ * series grows backwards as more sessions fall inside the polled window.
+ */
+function measureRows(block) {
+  const bars = asObject(block.bars);
+  const cycle = asString(bars?.cycle);
+  if (!cycle) return [];
+  const asOf = asString(bars.as_of);
+  return asArray(bars.rows)
+    .map((row) => asObject(row))
+    .filter(Boolean)
+    .map((row) => ({ ...row, run_id: cycle, bars_as_of: asOf }));
+}
+
 function assembleCloud(runs) {
   const newest = runs[0];
   const snapshot = { ...newest.block.snapshot, latest_run: newest.run };
@@ -193,6 +209,7 @@ function assembleCloud(runs) {
     ...asObject(newest.block.journal),
     runs: unionRows([], runs.map((run) => run.run)),
     entries,
+    measurements: unionRows([], runs.flatMap((run) => measureRows(run.block))),
     summary: {
       ...asObject(asObject(newest.block.journal)?.summary),
       orders: orders.length,
@@ -247,6 +264,7 @@ export async function loadLiveData() {
         ...cloud.journal,
         runs: unionRows(base.journal.runs, cloud.journal.runs),
         entries: unionRows(base.journal.entries, cloud.journal.entries),
+        measurements: unionRows(base.journal.measurements, cloud.journal.measurements),
       }
     : cloud.journal;
   return {

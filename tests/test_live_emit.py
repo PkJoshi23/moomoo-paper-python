@@ -9,7 +9,14 @@ import pytest
 
 from moomoo_pilot import config
 from moomoo_pilot.gate import GateError
-from moomoo_pilot.live_emit import BLOCK_VERSION, LiveEmitError, build_block, main, render_block
+from moomoo_pilot.live_emit import (
+    BARS_ROW_LIMIT,
+    BLOCK_VERSION,
+    LiveEmitError,
+    build_block,
+    main,
+    render_block,
+)
 
 NOW = datetime(2026, 12, 1, 14, 31, 5, tzinfo=UTC)
 
@@ -275,3 +282,116 @@ def test_positions_still_have_to_parse_like_the_gate(tmp_path: Path) -> None:
     verdict_path = tmp_path / "verdict.json"
     verdict_path.write_text(json.dumps(verdict()), encoding="utf-8")
     assert main(["--snapshot", str(bad_position), "--verdict", str(verdict_path)]) == 2
+
+
+def reading(**overrides: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "sessions": 60,
+        "last_session": 20261201,
+        "close": 107.0,
+        "atr14": 2.96,
+        "atr_pct": 2.77,
+        "rvol": 1.42,
+        "order_block": None,
+    }
+    base.update(overrides)
+    return base
+
+
+def zone(**overrides: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "low": 100.0,
+        "high": 105.0,
+        "formed_on": 20261125,
+        "broke_above": 107.0,
+        "volume_ratio": 2.1,
+        "zone_to_close_pct": 1.9,
+    }
+    base.update(overrides)
+    return base
+
+
+def test_a_verdict_without_readings_emits_an_absent_bars_section() -> None:
+    bars = build_block(snapshot(), verdict(), run_id="cyc-x", now=NOW)["bars"]
+    assert bars == {"status": "absent", "cycle": "cyc-x", "rows": []}
+
+
+def test_bars_carry_the_cycle_and_the_reading_fields_the_study_compares() -> None:
+    decided = verdict(
+        bar_metrics={
+            "status": "ok",
+            "as_of": "2026-12-01T21:00:00Z",
+            "symbols": {
+                "AMD": reading(),
+                "US.NVDA": reading(order_block=zone()),
+            },
+            "without_history": ["MSFT"],
+        }
+    )
+    bars = build_block(snapshot(), decided, run_id="cyc-x", now=NOW)["bars"]
+    assert bars["status"] == "ok"
+    assert bars["cycle"] == "cyc-x"
+    assert bars["as_of"] == "2026-12-01T21:00:00Z"
+    assert bars["missing"] == ["MSFT"]
+    # A name with a live zone sorts ahead of one without, so the cap cannot hide it.
+    assert [row["symbol"] for row in bars["rows"]] == ["NVDA", "AMD"]
+    assert bars["rows"][0] == {
+        "symbol": "NVDA",
+        "session": 20261201,
+        "close": 107.0,
+        "atr_pct": 2.77,
+        "rvol": 1.42,
+        "zone": [100.0, 105.0, 1.9],
+    }
+    assert bars["rows"][1]["zone"] is None
+
+
+def test_a_broken_reading_costs_that_row_rather_than_the_block() -> None:
+    decided = verdict(
+        bar_metrics={
+            "status": "ok",
+            "symbols": {
+                "GOOD": reading(),
+                "NODICT": "not a reading",
+                "NOCLOSE": reading(close=None),
+            },
+        }
+    )
+    rows = build_block(snapshot(), decided, now=NOW)["bars"]["rows"]
+    assert [row["symbol"] for row in rows] == ["GOOD"]
+
+
+def test_an_error_status_is_reported_instead_of_dropped() -> None:
+    decided = verdict(
+        bar_metrics={"status": "error", "detail": "bars.json: no bars key", "symbols": {}}
+    )
+    bars = build_block(snapshot(), decided, now=NOW)["bars"]
+    assert bars["status"] == "error"
+    assert bars["detail"] == "bars.json: no bars key"
+    assert bars["rows"] == []
+
+
+def test_more_readings_than_the_limit_reports_what_it_left_out() -> None:
+    symbols = {f"SYM{n}": reading(close=float(n)) for n in range(14)}
+    decided = verdict(bar_metrics={"status": "ok", "symbols": symbols})
+    bars = build_block(snapshot(), decided, now=NOW)["bars"]
+    assert len(bars["rows"]) == BARS_ROW_LIMIT
+    assert bars["dropped"] == 14 - BARS_ROW_LIMIT
+
+
+def test_bar_rows_give_way_before_the_journal_does() -> None:
+    symbols = {
+        f"SYM{n}": reading(order_block=zone(low=100.0 + n, high=105.0 + n))
+        for n in range(BARS_ROW_LIMIT)
+    }
+    block = build_block(
+        snapshot(), verdict(bar_metrics={"status": "ok", "symbols": symbols}), now=NOW
+    )
+    full = len(render_block(block).encode())
+
+    # Trimming one array has to mark the block: a reader that sees fewer rows than the
+    # gate measured, and no flag, concludes the cycle covered fewer names.
+    tight = json.loads(render_block(block, limit=full - 20))
+    assert tight["truncated"] is True
+    assert len(tight["bars"]["rows"]) == BARS_ROW_LIMIT - 1
+    assert len(json.loads(render_block(block, limit=full - 600))["journal"]["entries"]) == 2
